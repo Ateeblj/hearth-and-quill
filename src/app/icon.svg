@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#2A1F1D" />
+  <rect x="3" y="3" width="58" height="58" rx="11" stroke="#C49A4A" stroke-opacity="0.45" stroke-width="1.5" />
+  <!-- Open book -->
+  <path d="M14 23C14 21.343 15.343 20 17 20H28C30.209 20 32 21.791 32 24V45C32 43.343 30.657 42 29 42H17C15.343 42 14 40.657 14 39V23Z" fill="#FBF7F0" />
+  <path d="M50 23C50 21.343 48.657 20 47 20H36C33.791 20 32 21.791 32 24V45C32 43.343 33.343 42 35 42H47C48.657 42 50 40.657 50 39V23Z" fill="#F2E9DC" />
+  <path d="M32 24V45" stroke="#7A2A24" stroke-width="1.8" stroke-linecap="round" />
+  <!-- Quill feather -->
+  <path d="M46.5 11.5C39 14 33.5 21 31.5 30.5L28 36L31 35C38 32 44.5 25 46.5 11.5Z" fill="#C49A4A" stroke="#7A2A24" stroke-width="1.4" stroke-linejoin="round" />
+  <path d="M27.5 37.5L43 17" stroke="#2A1F1D" stroke-width="1.3" stroke-linecap="round" />
+</svg>

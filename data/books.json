@@ -1,0 +1,596 @@
+{
+  "categories": [
+    {
+      "name": "Literary Fiction",
+      "slug": "literary-fiction",
+      "tagline": "Quiet novels that stay with you",
+      "description": "Character-driven novels chosen for their prose and staying power.",
+      "featured": true,
+      "order": 1
+    },
+    {
+      "name": "Mystery & Crime",
+      "slug": "mystery",
+      "tagline": "Fog, footsteps, and a locked study",
+      "description": "Atmospheric detective fiction and classic whodunits.",
+      "featured": true,
+      "order": 2
+    },
+    {
+      "name": "Essays & Philosophy",
+      "slug": "essays",
+      "tagline": "Ideas that reshape how we see the world",
+      "description": "Timeless and contemporary works of thought.",
+      "featured": false,
+      "order": 3
+    }
+  ],
+  "books": [
+    {
+      "slug": "pride-and-prejudice",
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "isbn": "9780141439518",
+      "price": 1299,
+      "compareAtPrice": 1599,
+      "tone": 2,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "Elizabeth Bennet navigates love, class and family in Regency England.",
+      "description": "One of the most beloved novels in the English language, Pride and Prejudice follows the witty Elizabeth Bennet as she deals with issues of manners, upbringing, morality, education and marriage in the society of the landed gentry of early 19th-century England.",
+      "rating": 4.7,
+      "reviewCount": 12840,
+      "stock": 45,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8228691-L.jpg",
+      "sold": 3120,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isNewRelease": false,
+      "isEditorPick": true,
+      "tags": [
+        "classic",
+        "romance",
+        "austen"
+      ]
+    },
+    {
+      "slug": "frankenstein",
+      "title": "Frankenstein",
+      "author": "Mary Shelley",
+      "isbn": "9780141439471",
+      "price": 1199,
+      "tone": 4,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A scientist creates life and is haunted by the consequences.",
+      "description": "Mary Shelley's timeless gothic novel about the dangers of unchecked ambition and the nature of humanity. Victor Frankenstein's creation becomes a tragic figure seeking belonging.",
+      "rating": 4.4,
+      "stock": 28,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8225261-L.jpg",
+      "sold": 1890,
+      "badge": null,
+      "isFeatured": true,
+      "isBestseller": false,
+      "isNewRelease": false,
+      "isEditorPick": true,
+      "tags": [
+        "gothic",
+        "classic",
+        "sci-fi"
+      ]
+    },
+    {
+      "slug": "the-great-gatsby",
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "price": 1399,
+      "tone": 1,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "The glittering surface of the Jazz Age hides a darker truth.",
+      "description": "Nick Carraway narrates the story of Jay Gatsby, a mysterious millionaire, and his obsessive love for Daisy Buchanan in 1920s Long Island.",
+      "rating": 4.5,
+      "stock": 52,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8226191-L.jpg",
+      "sold": 4100,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isNewRelease": false,
+      "tags": [
+        "classic",
+        "american"
+      ]
+    },
+    {
+      "slug": "moby-dick",
+      "title": "Moby-Dick",
+      "author": "Herman Melville",
+      "isbn": "9780142437247",
+      "price": 1599,
+      "tone": 5,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "Captain Ahab's obsessive quest for the white whale.",
+      "description": "The epic tale of Captain Ahab and his monomaniacal pursuit of the white whale Moby Dick, told through the eyes of Ishmael.",
+      "rating": 4.2,
+      "stock": 18,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8231851-L.jpg",
+      "sold": 980,
+      "isFeatured": false,
+      "isBestseller": false,
+      "tags": [
+        "classic",
+        "adventure"
+      ]
+    },
+    {
+      "slug": "jane-eyre",
+      "title": "Jane Eyre",
+      "author": "Charlotte Bront\u00eb",
+      "isbn": "9780141441146",
+      "price": 1299,
+      "tone": 3,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "An orphan's journey to independence and love at Thornfield Hall.",
+      "description": "Jane Eyre, a strong-willed orphan, becomes a governess at Thornfield Hall and falls in love with the enigmatic Mr Rochester, uncovering dark secrets along the way.",
+      "rating": 4.6,
+      "stock": 33,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8228698-L.jpg",
+      "sold": 2450,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isEditorPick": true,
+      "tags": [
+        "classic",
+        "romance"
+      ]
+    },
+    {
+      "slug": "wuthering-heights",
+      "title": "Wuthering Heights",
+      "author": "Emily Bront\u00eb",
+      "isbn": "9780141439556",
+      "price": 1199,
+      "tone": 6,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A dark tale of passion and revenge on the Yorkshire moors.",
+      "description": "The turbulent love between Catherine Earnshaw and Heathcliff unfolds against the wild Yorkshire landscape, exploring themes of revenge, class and the supernatural.",
+      "rating": 4.3,
+      "stock": 22,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8231856-L.jpg",
+      "sold": 1670,
+      "isFeatured": false,
+      "tags": [
+        "classic",
+        "gothic"
+      ]
+    },
+    {
+      "slug": "1984",
+      "title": "1984",
+      "author": "George Orwell",
+      "isbn": "9780451524935",
+      "price": 1499,
+      "tone": 4,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A dystopian vision of total surveillance and thought control.",
+      "description": "Winston Smith lives in a world of perpetual war, omnipresent government surveillance, and public manipulation under the Party's rule led by Big Brother.",
+      "rating": 4.7,
+      "stock": 61,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/7222246-L.jpg",
+      "sold": 5200,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isEditorPick": true,
+      "tags": [
+        "dystopia",
+        "classic"
+      ]
+    },
+    {
+      "slug": "to-kill-a-mockingbird",
+      "title": "To Kill a Mockingbird",
+      "author": "Harper Lee",
+      "isbn": "9780061120084",
+      "price": 1499,
+      "tone": 2,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A young girl's coming of age in the racially charged South.",
+      "description": "Scout Finch learns about courage, justice and prejudice as her father Atticus defends a black man accused of a crime in 1930s Alabama.",
+      "rating": 4.8,
+      "stock": 40,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8226198-L.jpg",
+      "sold": 4800,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "tags": [
+        "classic",
+        "american"
+      ]
+    },
+    {
+      "slug": "the-catcher-in-the-rye",
+      "title": "The Catcher in the Rye",
+      "author": "J. D. Salinger",
+      "isbn": "9780316769488",
+      "price": 1399,
+      "tone": 1,
+      "category": "literary-fiction",
+      "subcategory": "Contemporary",
+      "blurb": "Holden Caulfield's restless days in New York after leaving school.",
+      "description": "A teenage boy's disillusionment with the adult world is captured in this iconic novel of alienation and identity.",
+      "rating": 4.1,
+      "stock": 27,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8231850-L.jpg",
+      "sold": 2100,
+      "isFeatured": false,
+      "tags": [
+        "classic",
+        "coming-of-age"
+      ]
+    },
+    {
+      "slug": "brave-new-world",
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "price": 1399,
+      "tone": 5,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A future where happiness is engineered and individuality is obsolete.",
+      "description": "In a genetically engineered society of pleasure and conformity, one man questions the cost of utopia.",
+      "rating": 4.4,
+      "stock": 31,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8775116-L.jpg",
+      "sold": 1950,
+      "isFeatured": true,
+      "tags": [
+        "dystopia",
+        "classic"
+      ]
+    },
+    {
+      "slug": "crime-and-punishment",
+      "title": "Crime and Punishment",
+      "author": "Fyodor Dostoevsky",
+      "isbn": "9780140449136",
+      "price": 1699,
+      "tone": 6,
+      "category": "literary-fiction",
+      "subcategory": "Translated",
+      "blurb": "A student commits a crime and is consumed by guilt.",
+      "description": "Raskolnikov's psychological torment after murdering a pawnbroker explores morality, poverty and redemption in 19th-century St Petersburg.",
+      "rating": 4.6,
+      "stock": 19,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8231854-L.jpg",
+      "sold": 1420,
+      "isFeatured": true,
+      "isEditorPick": true,
+      "tags": [
+        "classic",
+        "russian"
+      ]
+    },
+    {
+      "slug": "the-odyssey",
+      "title": "The Odyssey",
+      "author": "Homer",
+      "isbn": "9780140268867",
+      "price": 1599,
+      "tone": 7,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "Odysseus's long journey home after the Trojan War.",
+      "description": "The epic poem of Odysseus's ten-year voyage home to Ithaca, filled with monsters, gods and the trials of longing.",
+      "rating": 4.5,
+      "stock": 24,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8231855-L.jpg",
+      "sold": 1100,
+      "isFeatured": false,
+      "tags": [
+        "epic",
+        "classic"
+      ]
+    },
+    {
+      "slug": "dracula",
+      "title": "Dracula",
+      "author": "Bram Stoker",
+      "isbn": "9780141439846",
+      "price": 1299,
+      "tone": 4,
+      "category": "mystery",
+      "subcategory": "Gothic",
+      "blurb": "The original vampire novel that defined a genre.",
+      "description": "Jonathan Harker's visit to Count Dracula's castle in Transylvania sets in motion a terrifying struggle against an ancient evil.",
+      "rating": 4.3,
+      "stock": 35,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8225264-L.jpg",
+      "sold": 2300,
+      "badge": "new",
+      "isNewRelease": true,
+      "tags": [
+        "gothic",
+        "horror"
+      ]
+    },
+    {
+      "slug": "sherlock-holmes",
+      "title": "The Adventures of Sherlock Holmes",
+      "author": "Arthur Conan Doyle",
+      "isbn": "9780140439076",
+      "price": 1399,
+      "tone": 3,
+      "category": "mystery",
+      "subcategory": "Classic Detective",
+      "blurb": "The greatest detective of all time solves twelve classic cases.",
+      "description": "A collection of twelve short stories featuring Sherlock Holmes and Dr Watson, from A Scandal in Bohemia to The Adventure of the Copper Beeches.",
+      "rating": 4.6,
+      "stock": 48,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8257651-L.jpg",
+      "sold": 3600,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "tags": [
+        "mystery",
+        "classic"
+      ]
+    },
+    {
+      "slug": "the-picture-of-dorian-gray",
+      "title": "The Picture of Dorian Gray",
+      "author": "Oscar Wilde",
+      "isbn": "9780141439570",
+      "price": 1199,
+      "tone": 1,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "A man remains young while his portrait ages and reveals his sins.",
+      "description": "Oscar Wilde's only novel explores beauty, corruption and the price of eternal youth through the story of Dorian Gray.",
+      "rating": 4.4,
+      "stock": 29,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/8225266-L.jpg",
+      "sold": 1750,
+      "isFeatured": true,
+      "tags": [
+        "classic",
+        "gothic"
+      ]
+    },
+    {
+      "slug": "alice-in-wonderland",
+      "title": "Alice's Adventures in Wonderland",
+      "author": "Lewis Carroll",
+      "isbn": "9780141439761",
+      "price": 1099,
+      "tone": 8,
+      "category": "literary-fiction",
+      "subcategory": "Short Stories",
+      "blurb": "A young girl falls down a rabbit hole into a world of nonsense.",
+      "description": "Alice follows a white rabbit into Wonderland, encountering the Mad Hatter, the Cheshire Cat and the Queen of Hearts in this timeless tale of imagination.",
+      "rating": 4.5,
+      "stock": 55,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/10521259-L.jpg",
+      "sold": 2900,
+      "badge": "sale",
+      "compareAtPrice": 1399,
+      "isFeatured": true,
+      "tags": [
+        "classic",
+        "children"
+      ]
+    },
+    {
+      "slug": "the-hobbit",
+      "title": "The Hobbit",
+      "author": "J. R. R. Tolkien",
+      "isbn": "9780547928227",
+      "price": 1699,
+      "tone": 7,
+      "category": "literary-fiction",
+      "subcategory": "Contemporary",
+      "blurb": "Bilbo Baggins is swept into an unexpected adventure.",
+      "description": "A reluctant hobbit joins a company of dwarves on a quest to reclaim a treasure guarded by the dragon Smaug.",
+      "rating": 4.8,
+      "stock": 38,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/14625787-L.jpg",
+      "sold": 4500,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isEditorPick": true,
+      "tags": [
+        "fantasy",
+        "classic"
+      ]
+    },
+    {
+      "slug": "fahrenheit-451",
+      "title": "Fahrenheit 451",
+      "author": "Ray Bradbury",
+      "isbn": "9781451673319",
+      "price": 1399,
+      "tone": 4,
+      "category": "literary-fiction",
+      "subcategory": "Modern Classics",
+      "blurb": "In a future where books are burned, one fireman begins to question everything.",
+      "description": "Guy Montag is a fireman who burns books, until he meets a young woman who opens his eyes to the value of literature and free thought.",
+      "rating": 4.5,
+      "stock": 26,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/9251996-L.jpg",
+      "sold": 2200,
+      "isFeatured": true,
+      "tags": [
+        "dystopia",
+        "classic"
+      ]
+    },
+    {
+      "slug": "the-stranger",
+      "title": "The Stranger",
+      "author": "Albert Camus",
+      "isbn": "9780679720201",
+      "price": 1299,
+      "tone": 5,
+      "category": "literary-fiction",
+      "subcategory": "Translated",
+      "blurb": "A man who refuses to play society's games faces the consequences.",
+      "description": "Meursault's detached reaction to his mother's death and a subsequent crime leads to a profound meditation on absurdity and authenticity.",
+      "rating": 4.3,
+      "stock": 21,
+      "language": "English",
+      "formats": [
+        "paperback"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/10521270-L.jpg",
+      "sold": 980,
+      "isEditorPick": true,
+      "tags": [
+        "existential",
+        "classic"
+      ]
+    },
+    {
+      "slug": "meditations",
+      "title": "Meditations",
+      "author": "Marcus Aurelius",
+      "isbn": "9780140449334",
+      "price": 1199,
+      "tone": 2,
+      "category": "essays",
+      "subcategory": "Philosophy",
+      "blurb": "Private notes of a Roman emperor on living a good life.",
+      "description": "The personal writings of Marcus Aurelius, offering timeless Stoic wisdom on virtue, duty and accepting what we cannot control.",
+      "rating": 4.7,
+      "stock": 42,
+      "language": "English",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "availability": "in-stock",
+      "coverImage": "https://covers.openlibrary.org/b/id/10521280-L.jpg",
+      "sold": 3100,
+      "badge": "bestseller",
+      "isFeatured": true,
+      "isBestseller": true,
+      "isEditorPick": true,
+      "tags": [
+        "philosophy",
+        "stoicism"
+      ]
+    }
+  ]
+}
