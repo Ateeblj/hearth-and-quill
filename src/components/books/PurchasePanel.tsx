@@ -62,7 +62,7 @@ export function PurchasePanel({ d }: { d: BookDetail }) {
     try {
       await new Promise((r) => setTimeout(r, 250)); // UI only for now
       if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("offline");
-      add(book._id, f.type, qty);
+      await add(book._id, f.type, qty);
     } catch {
       toast.error("Couldn't add to cart", { action: { label: "Retry", onClick: () => void addToCart() } });
     } finally { setBusy(false); }
@@ -70,7 +70,7 @@ export function PurchasePanel({ d }: { d: BookDetail }) {
   const share = async (to: "copy" | "whatsapp" | "instagram") => {
     const url = window.location.href;
     if (to === "whatsapp") window.open(`https://wa.me/?text=${encodeURIComponent(`${book.title} ${url}`)}`, "_blank", "noopener");
-    else { await navigator.clipboard?.writeText(url).catch(() => {}); toast.success(to === "instagram" ? "Link copied: paste it in your Instagram story" : "Link copied"); }
+    else { await navigator.clipboard?.writeText(url).catch(() => { }); toast.success(to === "instagram" ? "Link copied: paste it in your Instagram story" : "Link copied"); }
   };
   const total = f.price * qty;
   const left = FREE_SHIPPING_OVER - total;
@@ -122,7 +122,7 @@ export function PurchasePanel({ d }: { d: BookDetail }) {
               {busy ? "Adding…" : f.status === "pre-order" ? "Pre-order now" : "Add to cart"}
             </Button>
           </div>
-          <Button variant="outline" size="lg" className="h-12 active:scale-[0.98]" onClick={() => { add(book._id, f.type, qty); setDrawerOpen(false); router.push("/checkout"); }}>Buy now</Button>
+          <Button variant="outline" size="lg" className="h-12 active:scale-[0.98]" onClick={async () => { if (await add(book._id, f.type, qty)) { setDrawerOpen(false); router.push("/checkout"); } }}>Buy now</Button>
         </div>
       )}
 

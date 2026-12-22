@@ -49,7 +49,7 @@ type CartContextValue = {
   isReady: boolean;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
-  add: (bookId: string, format?: Format, quantity?: number) => void;
+  add: (bookId: string, format?: Format, quantity?: number) => Promise<boolean>;
   updateQuantity: (bookId: string, format: Format, quantity: number) => void;
   removeLine: (line: CartLine) => CartLine | undefined;
   restoreLine: (line: CartLine) => void;
@@ -158,20 +158,33 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return resolved.variant.status === "pre-order" ? 10 : resolved.variant.stock;
   }, [liveItems]);
 
-  const add = useCallback((bookId: string, requestedFormat?: Format, quantity = 1) => {
-    const format = requestedFormat ?? getDefaultCartFormat(bookId);
-    if (!format) return;
-    const resolved = getCartProductVariant(bookId, format);
-    if (!resolved || resolved.variant.status === "out-of-stock") {
-      toast.error("That edition is no longer available.");
-      return;
+  const add = useCallback(async (bookId: string, requestedFormat?: Format, quantity = 1) => {
+    const format = requestedFormat ?? getDefaultCartFormat(bookId) ?? "paperback";
+
+    // Ask the database first; fall back to books.json only if the server can't be reached.
+    let price: number;
+    let stock: number;
+    let status: LiveItem["status"];
+    try {
+      const result = await refreshAvailability({ data: { items: [{ bookId, format }] } });
+      const live = result.items[0]!;
+      ({ currentPrice: price, baseStock: stock, status } = live);
+      setLiveItems((current) => [...current.filter((item) => item.bookId !== bookId || item.format !== format), live]);
+    } catch {
+      const resolved = getCartProductVariant(bookId, format);
+      if (!resolved) {
+        toast.error("Couldn't check stock. Please try again.");
+        return false;
+      }
+      ({ price, stock, status } = resolved.variant);
     }
-    const line = { bookId, format, quantity: 1, priceAtAdd: resolved.variant.price };
-    const limit = cartQuantityLimit(resolved.variant, availableStock(line));
+
+    const limit = status === "pre-order" ? 10 : status === "out-of-stock" ? 0 : stock;
     if (limit < 1) {
       toast.error("That edition is no longer available.");
-      return;
+      return false;
     }
+    const line = { bookId, format, quantity: 1, priceAtAdd: price };
     const requestedQuantity = Math.min(Math.max(1, Math.floor(quantity) || 1), limit);
     setSnapshot((current) => {
       const existing = current.lines.find((item) => item.bookId === bookId && item.format === format);
@@ -179,7 +192,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return {
           ...current,
           lines: current.lines.map((item) => item.bookId === bookId && item.format === format
-            ? { ...item, quantity: Math.min(limit, item.quantity + requestedQuantity), priceAtAdd: resolved.variant.price }
+            ? { ...item, quantity: Math.min(limit, item.quantity + requestedQuantity), priceAtAdd: price }
             : item),
         };
       }
@@ -190,14 +203,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return { ...current, lines: [...current.lines, { ...line, quantity: requestedQuantity }] };
     });
     setDrawerOpen(true);
-  }, [availableStock]);
+    return true;
+  }, [refreshAvailability]);
 
   const updateQuantity = useCallback((bookId: string, format: Format, quantity: number) => {
-    const resolved = getCartProductVariant(bookId, format);
-    if (!resolved) return;
     const line = snapshot.lines.find((item) => item.bookId === bookId && item.format === format);
     if (!line) return;
-    const limit = cartQuantityLimit(resolved.variant, availableStock(line));
+    const limit = Math.min(99, availableStock(line));
     if (limit < 1) return;
     const nextQuantity = Math.min(Math.max(1, Math.floor(quantity) || 1), limit);
     setSnapshot((current) => ({
@@ -224,9 +236,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setSnapshot((current) => {
       const existing = current.lines.find((item) => item.bookId === line.bookId && item.format === line.format);
       if (existing) {
-        return { ...current, lines: current.lines.map((item) => item.bookId === line.bookId && item.format === line.format
-          ? { ...item, quantity: Math.min(maxQty || item.quantity + line.quantity, item.quantity + line.quantity) }
-          : item) };
+        return {
+          ...current, lines: current.lines.map((item) => item.bookId === line.bookId && item.format === line.format
+            ? { ...item, quantity: Math.min(maxQty || item.quantity + line.quantity, item.quantity + line.quantity) }
+            : item)
+        };
       }
       return { ...current, lines: [...current.lines, { ...line, quantity: Math.min(maxQty || line.quantity, line.quantity) }] };
     });

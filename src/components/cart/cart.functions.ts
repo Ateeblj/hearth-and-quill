@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { getCartProductVariant, cartLineKey } from "@/components/cart/cart-model";
+import { getCartProductVariant } from "@/components/cart/cart-model";
 import { couponErrorMessage, evaluateCoupon, mockCoupons } from "@/components/cart/coupons";
 import { orderSubmissionSchema } from "@/components/cart/checkout.schemas";
 import { toPaymentCode } from "@/components/cart/payment-provider";
@@ -50,26 +50,26 @@ async function persistDemoOrder(args: {
   const items =
     lines && lines.length > 0
       ? lines.map((l) => ({
-          bookId: String(l.bookId),
-          title: l.title || "Book",
-          author: l.author || "",
-          quantity: l.quantity,
-          unitPrice: l.unitPricePkr,
-          format: l.format,
-          slug: l.slug,
-        }))
+        bookId: String(l.bookId),
+        title: l.title || "Book",
+        author: l.author || "",
+        quantity: l.quantity,
+        unitPrice: l.unitPricePkr,
+        format: l.format,
+        slug: l.slug,
+      }))
       : data.items.map((i) => {
-          const resolved = getCartProductVariant(i.bookId, i.format as Format);
-          return {
-            bookId: i.bookId,
-            title: resolved?.book.title || "Book",
-            author: resolved?.book.author || "",
-            quantity: i.quantity,
-            unitPrice: i.priceAtAdd,
-            format: i.format,
-            slug: resolved?.book.slug,
-          };
-        });
+        const resolved = getCartProductVariant(i.bookId, i.format as Format);
+        return {
+          bookId: i.bookId,
+          title: resolved?.book.title || "Book",
+          author: resolved?.book.author || "",
+          quantity: i.quantity,
+          unitPrice: i.priceAtAdd,
+          format: i.format,
+          slug: resolved?.book.slug,
+        };
+      });
   const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const shipping = Math.max(0, totalPkr - subtotal);
   const now = new Date().toISOString();
@@ -129,61 +129,53 @@ function unwrapPayload<T>(payload: { data?: T } | T): T {
 
 export async function getLiveCartAvailability(payload: { data?: unknown } | unknown) {
   const data = inventoryInputSchema.parse(unwrapPayload(payload));
-  const entries = data.items.map((item) => {
-    const resolved = getCartProductVariant(item.bookId, item.format);
-    if (!resolved) return { item, resolved: null };
-    return { item, resolved };
-  });
-  const availableItems = entries.filter((entry) => entry.resolved !== null);
-  if (availableItems.length === 0) {
-    return {
-      ok: true as const,
-      items: entries.map(({ item, resolved }) => ({
+  // MongoDB holds the live stock and price. books.json is only a snapshot from the last build.
+  const connected = await connectMongo().then(() => true, () => false);
+
+  const items = await Promise.all(data.items.map(async (item) => {
+    const dbBook = connected ? await BookModel.findOne({ slug: item.bookId }).lean().catch(() => null) : null;
+
+    if (dbBook) {
+      const baseStock = Number(dbBook.stock ?? 0);
+      const stock = item.format === "hardcover" ? Math.floor(baseStock / 2) : baseStock;
+      const isPreorder = dbBook.availability === "pre-order";
+      const status = isPreorder ? "pre-order" as const
+        : stock <= 0 ? "out-of-stock" as const
+          : stock <= 5 ? "low-stock" as const
+            : "in-stock" as const;
+      return {
         bookId: item.bookId,
         format: item.format,
-        title: resolved?.book.title ?? "Unavailable book",
-        author: resolved?.book.author ?? "",
-        tone: resolved?.book.tone ?? 1,
-        slug: resolved?.book.slug ?? "",
-        currentPrice: resolved?.variant.price ?? 0,
-        baseStock: resolved?.variant.stock ?? 0,
-        availableStock: 0,
-        isPreorder: false,
-        status: "out-of-stock" as const,
-      })),
-    };
-  }
+        title: String(dbBook.title),
+        author: String(dbBook.author ?? ""),
+        tone: Number(dbBook.tone ?? 1),
+        slug: String(dbBook.slug),
+        currentPrice: Math.round(Number(dbBook.price ?? 0) + (item.format === "hardcover" ? HARDCOVER_EXTRA : 0)),
+        baseStock: stock,
+        availableStock: isPreorder ? 10 : Math.max(0, stock),
+        isPreorder,
+        status,
+      };
+    }
 
-  const pItems = availableItems.map(({ item, resolved }) => ({
-    bookId: item.bookId,
-    format: item.format,
-    stockLimit: resolved?.variant.stock ?? 0,
-    isPreorder: resolved?.variant.status === "pre-order",
-  }));
-  const stockResult: { availability?: Array<{ bookId: string; format: Format; availableStock: number }> } = {
-    availability: pItems.map((p) => ({ bookId: p.bookId, format: p.format, availableStock: p.stockLimit })),
-  };
-  const stockByKey = new Map(
-    (stockResult.availability ?? []).map((item) => [cartLineKey(item.bookId, item.format), item.availableStock]),
-  );
-  return {
-    ok: true as const,
-    items: entries.map(({ item, resolved }) => ({
+    const resolved = getCartProductVariant(item.bookId, item.format);
+    const isPreorder = resolved?.variant.status === "pre-order";
+    return {
       bookId: item.bookId,
       format: item.format,
       title: resolved?.book.title ?? "Unavailable book",
       author: resolved?.book.author ?? "",
       tone: resolved?.book.tone ?? 1,
-      slug: resolved?.book.slug ?? "",
+      slug: resolved?.book.slug ?? item.bookId,
       currentPrice: resolved?.variant.price ?? 0,
       baseStock: resolved?.variant.stock ?? 0,
-      availableStock: resolved?.variant.status === "pre-order"
-        ? 10
-        : stockByKey.get(cartLineKey(item.bookId, item.format)) ?? 0,
-      isPreorder: resolved?.variant.status === "pre-order",
-      status: resolved?.variant.status ?? "out-of-stock",
-    })),
-  };
+      availableStock: isPreorder ? 10 : resolved?.variant.stock ?? 0,
+      isPreorder,
+      status: resolved?.variant.status ?? ("out-of-stock" as const),
+    };
+  }));
+
+  return { ok: true as const, items };
 }
 
 const couponPreviewSchema = z.object({
@@ -297,7 +289,7 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
 
   const lines = [];
   let subtotalPkr = 0;
-  await connectMongo().catch(() => {});
+  await connectMongo().catch(() => { });
 
   for (const item of data.items) {
     // Prefer live MongoDB BookModel, fall back to static catalog-model
@@ -310,7 +302,7 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
       const baseStock = Number(dbBook.stock ?? 0);
       const formatStock = item.format === "hardcover" ? Math.floor(baseStock / 2) : baseStock;
       const isPreorder = dbBook.availability === "pre-order";
-      const status = dbBook.availability === "out-of-stock" || (!isPreorder && formatStock <= 0) ? "out-of-stock" : isPreorder ? "pre-order" : "in-stock";
+      const status = !isPreorder && formatStock <= 0 ? "out-of-stock" : isPreorder ? "pre-order" : "in-stock";
       if (status === "out-of-stock") {
         return { ok: false as const, error: "ITEM_UNAVAILABLE", bookId: item.bookId, format: item.format };
       }
@@ -604,10 +596,10 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
           paymentMessage: "Pay in cash when your books arrive.",
         };
       }
-      await OrderModel.updateOne({ orderNumber: result.orderNumber }, { $set: { status: "cancelled" } }).catch(() => {});
+      await OrderModel.updateOne({ orderNumber: result.orderNumber }, { $set: { status: "cancelled" } }).catch(() => { });
       for (const l of lines) {
         if (!l.isPreorder) {
-          await BookModel.updateOne({ slug: l.slug }, { $inc: { stock: l.quantity, sold: -l.quantity } }).catch(() => {});
+          await BookModel.updateOne({ slug: l.slug }, { $inc: { stock: l.quantity, sold: -l.quantity } }).catch(() => { });
         }
       }
       return { ok: false as const, error: "SERVER_ERROR" };

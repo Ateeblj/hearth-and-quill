@@ -25,6 +25,7 @@ export function OrderSummary({ deliveryMethod = "standard", showItems = false, c
     couponMessage,
     applyCoupon,
     clearCoupon,
+    liveItems,
   } = useCart();
   const [couponInput, setCouponInput] = useState(couponCode ?? "");
   const [localMessage, setLocalMessage] = useState("");
@@ -65,7 +66,7 @@ export function OrderSummary({ deliveryMethod = "standard", showItems = false, c
             return (
               <li key={`${line.bookId}:${line.format}`} className="flex items-start justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="break-words font-medium">{item?.book.title ?? "Unavailable book"}</p>
+                  <p className="break-words font-medium">{item?.book.title ?? liveItems.find((l) => l.bookId === line.bookId)?.title ?? "Unavailable book"}</p>
                   <p className="text-muted-foreground">{line.quantity} × {line.format}</p>
                 </div>
                 <p className="shrink-0 tabular-nums">{formatPrice(line.priceAtAdd * line.quantity)}</p>
