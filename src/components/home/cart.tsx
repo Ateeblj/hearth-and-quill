@@ -49,7 +49,7 @@ type CartContextValue = {
   isReady: boolean;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
-  add: (bookId: string, format?: Format, quantity?: number) => Promise<boolean>;
+  add: (bookId: string, format?: Format, quantity?: number, replace?: boolean) => Promise<boolean>;
   updateQuantity: (bookId: string, format: Format, quantity: number) => void;
   removeLine: (line: CartLine) => CartLine | undefined;
   restoreLine: (line: CartLine) => void;
@@ -79,6 +79,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const refreshAvailability = useServerFn(getLiveCartAvailability);
   const previewCoupon = useServerFn(previewStoreCoupon);
   const refreshVersion = useRef(0);
+  const adding = useRef(new Set<string>());
 
   useEffect(() => {
     try {
@@ -158,8 +159,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return resolved.variant.status === "pre-order" ? 10 : resolved.variant.stock;
   }, [liveItems]);
 
-  const add = useCallback(async (bookId: string, requestedFormat?: Format, quantity = 1) => {
+  const add = useCallback(async (bookId: string, requestedFormat?: Format, quantity = 1, replace = false) => {
     const format = requestedFormat ?? getDefaultCartFormat(bookId) ?? "paperback";
+    // Ignore repeat clicks while the first one is still checking stock.
+    const key = `${bookId}:${format}`;
+    if (adding.current.has(key)) return false;
+    adding.current.add(key);
 
     // Ask the database first; fall back to books.json only if the server can't be reached.
     let price: number;
@@ -177,6 +182,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return false;
       }
       ({ price, stock, status } = resolved.variant);
+    } finally {
+      adding.current.delete(key);
     }
 
     const limit = status === "pre-order" ? 10 : status === "out-of-stock" ? 0 : stock;
@@ -192,7 +199,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return {
           ...current,
           lines: current.lines.map((item) => item.bookId === bookId && item.format === format
-            ? { ...item, quantity: Math.min(limit, item.quantity + requestedQuantity), priceAtAdd: price }
+            ? { ...item, quantity: Math.min(limit, replace ? requestedQuantity : item.quantity + requestedQuantity), priceAtAdd: price }
             : item),
         };
       }

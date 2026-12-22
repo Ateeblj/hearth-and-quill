@@ -36,11 +36,15 @@ export async function GET() {
         BookModel.find({ isNewRelease: true }).sort({ createdAt: -1 }).limit(8).lean(),
         BookModel.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }]),
       ]);
+      // Fill the slider up to 8 when fewer books are marked Featured.
+      const extra = featured.length < 8
+        ? await BookModel.find({ isFeatured: { $ne: true }, stock: { $gt: 0 } }).sort({ rating: -1 }).limit(8 - featured.length).lean()
+        : [];
       const categoryCounts: Record<string, number> = {};
       for (const row of allCounts) categoryCounts[String(row._id)] = Number(row.count);
 
       return NextResponse.json({
-        featured: featured.map((b) => toBook(b as unknown as Record<string, unknown>)),
+        featured: [...featured, ...extra].map((b) => toBook(b as unknown as Record<string, unknown>)),
         bestsellers: bestsellers.map((b) => toBook(b as unknown as Record<string, unknown>)),
         newArrivals: newArrivals.map((b) => toBook(b as unknown as Record<string, unknown>)),
         categoryCounts,

@@ -122,7 +122,7 @@ export function PurchasePanel({ d }: { d: BookDetail }) {
               {busy ? "Adding…" : f.status === "pre-order" ? "Pre-order now" : "Add to cart"}
             </Button>
           </div>
-          <Button variant="outline" size="lg" className="h-12 active:scale-[0.98]" onClick={async () => { if (await add(book._id, f.type, qty)) { setDrawerOpen(false); router.push("/checkout"); } }}>Buy now</Button>
+          <Button variant="outline" size="lg" className="h-12 active:scale-[0.98]" onClick={async () => { if (await add(book._id, f.type, qty, true)) { setDrawerOpen(false); router.push("/checkout"); } }}>Buy now</Button>
         </div>
       )}
 
