@@ -10,6 +10,8 @@
 import fs from "fs";
 import path from "path";
 import seedBooks from "../data/books.json";
+import { connectMongo } from "./mongodb";
+import BookModel from "./models/Book";
 
 export type CatalogBook = {
   slug: string;
@@ -97,20 +99,103 @@ function writeLocalBooks(books: CatalogBook[]) {
   fs.writeFileSync(booksFile(), JSON.stringify(books, null, 2) + "\n");
 }
 
-/** Current catalogue: Blob on Vercel, books.json locally. */
+/** The file copy: Blob on Vercel, books.json locally. */
+async function loadFileBooks(): Promise<CatalogBook[]> {
+  try {
+    if (!useBlob()) return readLocalBooks();
+    return (await readCatalogueBlob()) ?? bundledBooks();
+  } catch (e) {
+    console.warn("[catalogue] could not read the file copy, using the bundled one", e);
+    return bundledBooks();
+  }
+}
+
+/** Books from MongoDB Atlas, or null when it is not configured, unreachable or empty. */
+async function loadMongoBooks(fileBooks: CatalogBook[]): Promise<CatalogBook[] | null> {
+  if (!process.env.MONGODB_URI) return null;
+  try {
+    await connectMongo();
+    const docs = (await BookModel.find().sort({ createdAt: 1 }).lean()) as Array<Record<string, any>>;
+    if (!docs.length) return null;
+    const bySlug = new Map(fileBooks.map((b) => [b.slug, b]));
+    return docs.map((d) => {
+      const f = bySlug.get(d.slug);
+      return {
+        slug: d.slug,
+        title: d.title,
+        author: d.author,
+        category: d.category,
+        price: d.price ?? 0,
+        tone: d.tone ?? 1,
+        blurb: d.blurb ?? "",
+        stock: d.stock ?? 0,
+        language: d.language || "English",
+        formats: d.formats?.length ? [...d.formats] : ["paperback"],
+        isFeatured: Boolean(d.isFeatured),
+        isBestseller: Boolean(d.isBestseller),
+        isNew: Boolean(d.isNewRelease),
+        coverImage: d.coverImage || f?.coverImage || "",
+        isbn: d.isbn || f?.isbn || "",
+        publisher: f?.publisher ?? "",
+        pages: f?.pages ?? 0,
+        year: f?.year ?? 0,
+        rating: d.rating ?? f?.rating ?? 0,
+      };
+    });
+  } catch (e) {
+    console.warn("[catalogue] MongoDB read failed, using the file copy", e);
+    return null;
+  }
+}
+
+/** Current catalogue: MongoDB Atlas first, the file copy as a fallback. */
 export async function loadBooks(): Promise<CatalogBook[]> {
-  if (!useBlob()) return readLocalBooks();
-  return (await readCatalogueBlob()) ?? bundledBooks();
+  const fileBooks = await loadFileBooks();
+  return (await loadMongoBooks(fileBooks)) ?? fileBooks;
+}
+
+/** Save only what changed to MongoDB, so other books' live stock is left alone. */
+async function saveMongoBooks(before: Map<string, string>, books: CatalogBook[], seedAll: boolean) {
+  await connectMongo();
+  for (const b of books) {
+    if (!seedAll && before.get(b.slug) === JSON.stringify(b)) continue;
+    const { isNew, publisher, pages, year, ...fields } = b;
+    await BookModel.updateOne(
+      { slug: b.slug },
+      {
+        $set: {
+          ...fields,
+          isNewRelease: isNew,
+          availability: b.stock > 0 ? "in-stock" : "out-of-stock",
+        },
+      },
+      { upsert: true },
+    );
+  }
+  const kept = new Set(books.map((b) => b.slug));
+  const removed = [...before.keys()].filter((slug) => !kept.has(slug));
+  if (removed.length) await BookModel.deleteMany({ slug: { $in: removed } });
 }
 
 /** Run one read-modify-write at a time so two quick admin clicks can't overwrite each other. */
 let queue: Promise<unknown> = Promise.resolve();
 export function updateBooks<T>(fn: (books: CatalogBook[]) => T | Promise<T>): Promise<T> {
   const run = queue.then(async () => {
-    const books = await loadBooks();
+    const fileBooks = await loadFileBooks();
+    const fromDb = await loadMongoBooks(fileBooks);
+    const books = fromDb ?? fileBooks;
+    const before = new Map(books.map((b) => [b.slug, JSON.stringify(b)]));
     const result = await fn(books);
-    if (useBlob()) await writeCatalogueBlob(books);
-    else writeLocalBooks(books);
+    const useDb = Boolean(process.env.MONGODB_URI);
+    if (useDb) await saveMongoBooks(before, books, !fromDb);
+    try {
+      if (useBlob()) await writeCatalogueBlob(books);
+      else writeLocalBooks(books);
+    } catch (e) {
+      // Vercel's disk is read-only. That is fine once MongoDB has the change.
+      if (!useDb) throw e;
+      console.warn("[catalogue] file copy not updated", e);
+    }
     return result;
   });
   queue = run.catch(() => undefined);
@@ -319,7 +404,7 @@ export function applyCoverInfo(book: CatalogBook, info: CoverInfo) {
  * books without a cover get one from Open Library, then any image in public/covers/<slug>.* wins.
  * Never throws, so it can never block `npm run dev`.
  */
-export async function syncCovers(log: (msg: string) => void = () => {}) {
+export async function syncCovers(log: (msg: string) => void = () => { }) {
   const books = readLocalBooks();
   let fetched = 0;
   let linked = 0;

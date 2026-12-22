@@ -203,6 +203,10 @@ function serializeOrder(doc: any) {
     currency: String(doc?.currency || "PKR"),
     guestEmail: String(doc?.guestEmail ?? ""),
     guestPhone: String(doc?.guestPhone ?? ""),
+    accountName: String(doc?.userId?.name ?? ""),
+    accountEmail: String(doc?.userId?.email ?? ""),
+    deliveryMethod: String(doc?.deliveryMethod ?? "standard"),
+    notes: String(doc?.notes ?? ""),
     isGuest: Boolean(doc?.isGuest),
     items: items.map((i: any) => ({
       bookId: String(i?.bookId ?? ""),
@@ -214,12 +218,15 @@ function serializeOrder(doc: any) {
     })),
     shippingAddress: doc?.shippingAddress
       ? {
-          fullName: String(doc.shippingAddress.fullName ?? ""),
-          phone: String(doc.shippingAddress.phone ?? ""),
-          line1: String(doc.shippingAddress.line1 ?? doc.shippingAddress ?? ""),
-          city: String(doc.shippingAddress.city ?? ""),
-          country: String(doc.shippingAddress.country ?? "Pakistan"),
-        }
+        fullName: String(doc.shippingAddress.fullName ?? ""),
+        phone: String(doc.shippingAddress.phone ?? ""),
+        line1: String(doc.shippingAddress.line1 ?? doc.shippingAddress ?? ""),
+        line2: String(doc.shippingAddress.line2 ?? ""),
+        city: String(doc.shippingAddress.city ?? ""),
+        state: String(doc.shippingAddress.state ?? ""),
+        postalCode: String(doc.shippingAddress.postalCode ?? ""),
+        country: String(doc.shippingAddress.country ?? "Pakistan"),
+      }
       : { fullName: "", phone: "", line1: "", city: "", country: "Pakistan" },
     createdAt: doc?.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
     updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
@@ -505,84 +512,25 @@ export async function adminListOrders(payload?: { data?: unknown } | unknown) {
     await connectMongo();
     const filter: Record<string, unknown> = {};
     if (data?.status && data.status !== "all") filter.status = data.status;
-    const docs = await OrderModel.find(filter).sort({ createdAt: -1 }).limit(limit).lean();
-    if (docs.length > 0) {
-      return { ok: true as const, orders: docs.map(serializeOrder), source: "db" as const };
-    }
+    const docs = await OrderModel.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .populate({ path: "userId", model: UserModel, select: "name email" })
+      .lean();
+    return { ok: true as const, orders: docs.map(serializeOrder), source: "db" as const };
   } catch (e) {
     console.warn("[adminListOrders]", e);
   }
 
-  try {
+  // Local demo mode only (no database configured). Never show sample orders on the live site.
+  if (!process.env.MONGODB_URI) {
     const demo = await listDemoOrders({
       status: data?.status && data.status !== "all" ? data.status : undefined,
       limit,
     });
-    if (demo.length > 0) {
-      return {
-        ok: true as const,
-        orders: demo.map((o) => ({
-          _id: o.orderNumber,
-          orderNumber: o.orderNumber,
-          status: o.status,
-          paymentStatus: o.paymentStatus,
-          paymentMethod: o.paymentMethod,
-          total: o.total,
-          subtotal: o.subtotal,
-          shipping: o.shipping,
-          discount: o.discount,
-          currency: o.currency,
-          guestEmail: o.guestEmail,
-          guestPhone: o.guestPhone,
-          isGuest: o.isGuest,
-          items: o.items.map((i) => ({
-            bookId: i.bookId,
-            title: i.title,
-            author: i.author,
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-            format: i.format,
-          })),
-          shippingAddress: o.shippingAddress,
-          createdAt: o.createdAt,
-          updatedAt: o.updatedAt,
-          trackingNumber: o.trackingNumber,
-        })),
-        source: "demo" as const,
-      };
-    }
-  } catch (e) {
-    console.warn("[adminListOrders] demo", e);
+    return { ok: true as const, orders: demo.map(serializeOrder), source: "demo" as const };
   }
-
-  const orders = MOCK_ORDERS.slice(0, limit).map((o) => ({
-    _id: o.orderNumber,
-    orderNumber: o.orderNumber,
-    status: o.status.toLowerCase(),
-    paymentStatus: "pending",
-    paymentMethod: "cod",
-    total: o.total,
-    subtotal: o.subtotal,
-    shipping: o.shipping,
-    discount: 0,
-    currency: "PKR",
-    guestEmail: "",
-    guestPhone: "",
-    isGuest: true,
-    items: o.items.map((i) => ({
-      bookId: "",
-      title: i.title,
-      author: i.author,
-      quantity: i.qty,
-      unitPrice: i.price,
-      format: i.format.toLowerCase(),
-    })),
-    shippingAddress: { fullName: "", phone: "", line1: o.shippingAddress, city: "", country: "Pakistan" },
-    createdAt: o.date,
-    updatedAt: o.date,
-    trackingNumber: null as string | null,
-  }));
-  return { ok: true as const, orders, source: "mock" as const };
+  return { ok: false as const, error: "DB_UNAVAILABLE", orders: [] };
 }
 
 const updateOrderSchema = z.object({
@@ -622,7 +570,7 @@ export async function adminUpdateOrder(payload: { data?: unknown } | unknown) {
           await BookModel.updateOne(
             { slug: item.slug },
             { $inc: { stock: item.quantity, sold: -item.quantity } },
-          ).catch(() => {});
+          ).catch(() => { });
         }
         try {
           refreshStorefront();

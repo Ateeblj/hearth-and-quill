@@ -11,6 +11,21 @@ type OrderRow = {
   paymentMethod: string;
   total: number;
   guestEmail?: string;
+  guestPhone?: string;
+  accountName?: string;
+  accountEmail?: string;
+  deliveryMethod?: string;
+  notes?: string;
+  shippingAddress?: {
+    fullName?: string;
+    phone?: string;
+    line1?: string;
+    line2?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  };
   createdAt?: string | Date;
   trackingNumber?: string | null;
   items: Array<{ title: string; quantity: number }>;
@@ -26,12 +41,15 @@ export function AdminOrdersPanel() {
   const [loading, setLoading] = useState(true);
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
+  const [loadError, setLoadError] = useState("");
+
   async function reload(status = filter) {
     setLoading(true);
     try {
       const res = await listOrders({
         data: { status: status === "all" ? undefined : status, limit: 50 },
       });
+      setLoadError(res.ok ? "" : "Could not reach the database. Check MONGODB_URI and Atlas Network Access.");
       if (res.ok) {
         const list = res.orders as OrderRow[];
         setOrders(list);
@@ -41,6 +59,8 @@ export function AdminOrdersPanel() {
         });
         setTrackingDrafts(t);
       }
+    } catch {
+      setLoadError("Could not load orders.");
     } finally {
       setLoading(false);
     }
@@ -126,6 +146,8 @@ export function AdminOrdersPanel() {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading orders…</p>
+      ) : loadError ? (
+        <p className="text-sm text-destructive">{loadError}</p>
       ) : orders.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           No orders yet. Place a test order from checkout.
@@ -142,10 +164,32 @@ export function AdminOrdersPanel() {
                   {o.orderNumber} · {formatPrice(o.total)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {o.items?.[0]?.title}
-                  {(o.items?.length || 0) > 1 ? ` +${o.items.length - 1} more` : ""}
-                  {o.guestEmail ? ` · ${o.guestEmail}` : ""}
+                  {o.items.map((i) => `${i.title} × ${i.quantity}`).join(", ")}
                 </p>
+                <div className="my-1.5 space-y-0.5 text-xs">
+                  <p className="font-medium text-foreground">
+                    {o.shippingAddress?.fullName || o.accountName || "Name not provided"}
+                  </p>
+                  <p>Phone: {o.shippingAddress?.phone || o.guestPhone || "not provided"}</p>
+                  <p>Email: {o.guestEmail || o.accountEmail || "not provided"}</p>
+                  <p>
+                    Address:{" "}
+                    {[
+                      o.shippingAddress?.line1,
+                      o.shippingAddress?.line2,
+                      o.shippingAddress?.city,
+                      o.shippingAddress?.state,
+                      o.shippingAddress?.postalCode,
+                      o.shippingAddress?.country,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "not provided"}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {o.createdAt ? new Date(o.createdAt).toLocaleString("en-PK") : ""} · {o.deliveryMethod || "standard"} delivery
+                  </p>
+                  {o.notes && <p className="text-muted-foreground">Note: {o.notes}</p>}
+                </div>
                 <p className="text-xs text-muted-foreground">
                   Pay: {o.paymentMethod} ({o.paymentStatus})
                 </p>
