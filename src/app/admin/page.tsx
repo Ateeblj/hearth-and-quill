@@ -21,10 +21,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CATEGORIES, formatPrice, getBooks } from "@/lib/bookstore-data";
+import { SalesPanel } from "@/components/admin/SalesPanel";
 import { AdminBooksPanel } from "@/components/admin/AdminBooksPanel";
 import { AdminInventoryPanel } from "@/components/admin/AdminInventoryPanel";
 import { AdminOrdersPanel } from "@/components/admin/AdminOrdersPanel";
-import { ADMIN_SALES_SERIES } from "@/lib/support-admin-data";
 import {
   adminCreateCategory,
   adminCreateCoupon,
@@ -61,10 +61,10 @@ type AdminTab =
 
 type CatRow = { slug: string; name: string; order: number; count: number; featured: boolean };
 type CustomerRow = { id: string; name: string; email: string; orders: number; spent: number; note: string };
-type CouponRow = { code: string; type: "percent" | "fixed"; value: number; minSpend: number; used: number; maxUses: number; active: boolean };
+type CouponRow = { code: string; type: "percent" | "fixed"; value: number; minSpend: number; used: number; maxUses: number; expiresAt?: string; active: boolean };
 type ReviewRow = { id: string; bookTitle: string; author: string; rating: number; text: string; status: "Pending" | "Approved" | "Hidden" };
 type MessageRow = { id: string; kind: string; from: string; subject: string; date: string; status: string };
-type RecentOrder = { orderNumber: string; createdAt?: string | Date; paymentMethod: string; total: number; status: string };
+type RecentOrder = { accountName?: string; guestEmail?: string; shippingAddress?: { fullName?: string } | null; items?: { title: string; quantity: number }[]; orderNumber: string; createdAt?: string | Date; paymentMethod: string; total: number; status: string };
 
 const ADMIN_NAV: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -84,7 +84,6 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const { user, isLoading, isAuthenticated } = useAuth();
   const [tab, setTab] = useState<AdminTab>("dashboard");
-  const [range, setRange] = useState<"7d" | "30d" | "90d">("7d");
 
   const [stats, setStats] = useState({ books: 0, lowStock: 0, orders: 0, revenuePkr: 0 });
   const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
@@ -95,7 +94,7 @@ export default function AdminDashboardPage() {
   const [newCatName, setNewCatName] = useState("");
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
-  const [newCoupon, setNewCoupon] = useState({ code: "", value: "", minSpend: "0" });
+  const [newCoupon, setNewCoupon] = useState({ code: "", value: "", minSpend: "0", maxUses: "100", expiresAt: "" });
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [settings, setSettings] = useState<{ freeShipping: string; codFee: string }>({
@@ -175,8 +174,6 @@ export default function AdminDashboardPage() {
   }
 
   const books = getBooks();
-  const series = ADMIN_SALES_SERIES[range];
-  const maxVal = Math.max(...series.map((s) => s.value), 1);
 
   return (
     <div className="container-page py-6 sm:py-8">
@@ -228,7 +225,7 @@ export default function AdminDashboardPage() {
                   ["Total revenue", formatPrice(stats.revenuePkr), "Non-cancelled orders"],
                   ["Total orders", String(stats.orders), "All time"],
                   ["Catalog titles", String(stats.books || books.length), "Active books"],
-                  ["Low stock alerts", `${stats.lowStock} titles`, "5 copies or fewer"],
+                  ["Low stock alerts", `${stats.lowStock} titles`, "Fewer than 5 copies"],
                 ].map(([label, val, sub]) => (
                   <div key={label} className="rounded-lg border border-border bg-card p-4">
                     <p className="eyebrow">{label}</p>
@@ -238,40 +235,7 @@ export default function AdminDashboardPage() {
                 ))}
               </div>
 
-              <div className="rounded-lg border border-border bg-card p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="eyebrow">Revenue</p>
-                    <h1 className="font-display text-2xl text-foreground">Sales overview</h1>
-                  </div>
-                  <div className="flex gap-1">
-                    {(["7d", "30d", "90d"] as const).map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setRange(r)}
-                        className={`h-8 rounded border px-2.5 text-xs ${
-                          range === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-paper"
-                        }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mt-6 flex h-44 items-end gap-3">
-                  {series.map((pt) => (
-                    <div key={pt.label} className="flex flex-1 flex-col items-center gap-1.5">
-                      <span className="text-[0.7rem] text-muted-foreground">{pt.value}</span>
-                      <div
-                        className="w-full rounded-t-sm bg-primary/80 transition-all"
-                        style={{ height: `${Math.max(12, Math.round((pt.value / maxVal) * 120))}px` }}
-                      />
-                      <span className="text-xs text-muted-foreground">{pt.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <SalesPanel show="sales" />
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="rounded-lg border border-border bg-card p-5">
@@ -284,6 +248,8 @@ export default function AdminDashboardPage() {
                         <li key={o.orderNumber} className="flex items-center justify-between py-2.5">
                           <div>
                             <p className="font-medium text-foreground">{o.orderNumber}</p>
+                            <p className="text-xs">{o.accountName || o.shippingAddress?.fullName || o.guestEmail || "Guest"}</p>
+                            <p className="text-xs text-muted-foreground">{o.items?.map((i) => `${i.title} ×${i.quantity}`).join(", ")}</p>
                             <p className="text-xs text-muted-foreground">
                               {o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-PK") : ""} · {o.paymentMethod}
                             </p>
@@ -302,22 +268,7 @@ export default function AdminDashboardPage() {
                   <p className="eyebrow flex items-center gap-1.5">
                     <AlertTriangle className="size-3.5 text-primary" /> Low stock alerts
                   </p>
-                  <ul className="mt-3 divide-y divide-border text-sm">
-                    {books
-                      .filter((b) => b.stock <= 5)
-                      .slice(0, 8)
-                      .map((b) => (
-                        <li key={b._id} className="flex items-center justify-between py-2.5">
-                          <div>
-                            <p className="font-medium text-foreground">{b.title}</p>
-                            <p className="text-xs text-muted-foreground">{b.author}</p>
-                          </div>
-                          <span className="rounded-sm bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-                            {b.stock} left
-                          </span>
-                        </li>
-                      ))}
-                  </ul>
+                  <SalesPanel show="low" />
                 </div>
               </div>
             </>
@@ -469,14 +420,35 @@ export default function AdminDashboardPage() {
                   type="number"
                   className="h-9 w-28 rounded-md border border-input bg-card px-2.5 text-xs"
                 />
+                <input
+                  value={newCoupon.maxUses}
+                  onChange={(e) => setNewCoupon((s) => ({ ...s, maxUses: e.target.value }))}
+                  placeholder="Total uses"
+                  type="number"
+                  min={1}
+                  aria-label="Total uses"
+                  className="h-9 w-28 rounded-md border border-input bg-card px-2.5 text-xs"
+                />
+                <input
+                  value={newCoupon.expiresAt}
+                  onChange={(e) => setNewCoupon((s) => ({ ...s, expiresAt: e.target.value }))}
+                  type="date"
+                  aria-label="Expiry date"
+                  className="h-9 w-36 rounded-md border border-input bg-card px-2.5 text-xs"
+                />
                 <button
                   type="button"
                   onClick={async () => {
                     const code = newCoupon.code.trim();
                     const rawVal = newCoupon.value.trim();
                     const num = Number(rawVal.replace(/[^0-9.]/g, ""));
+                    const maxUses = Math.max(1, Math.floor(Number(newCoupon.maxUses) || 0));
                     if (!code || !num) {
                       toast.error("Code and numeric value required");
+                      return;
+                    }
+                    if (!maxUses) {
+                      toast.error("Total uses must be at least 1");
                       return;
                     }
                     const type = rawVal.includes("%") ? "percent" : num <= 100 ? "percent" : "fixed";
@@ -484,11 +456,13 @@ export default function AdminDashboardPage() {
                       code,
                       value: num,
                       minSpend: Number(newCoupon.minSpend) || 0,
+                      maxUses,
+                      expiresAt: newCoupon.expiresAt || undefined,
                       type,
                     });
                     if (res.ok) {
                       setCoupons(res.coupons as CouponRow[]);
-                      setNewCoupon({ code: "", value: "", minSpend: "0" });
+                      setNewCoupon({ code: "", value: "", minSpend: "0", maxUses: "100", expiresAt: "" });
                       toast.success(`Coupon ${code} created`);
                     } else {
                       toast.error(res.message || "Could not create coupon");
@@ -507,6 +481,7 @@ export default function AdminDashboardPage() {
                       <th className="py-2 pr-3">Value</th>
                       <th className="py-2 pr-3">Min spend</th>
                       <th className="py-2 pr-3">Uses</th>
+                      <th className="py-2 pr-3">Expires</th>
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2">Actions</th>
                     </tr>
@@ -519,8 +494,13 @@ export default function AdminDashboardPage() {
                           {c.type === "percent" ? `${c.value}%` : formatPrice(c.value)}
                         </td>
                         <td className="py-2.5 pr-3">{formatPrice(c.minSpend)}</td>
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-3 tabular-nums">
                           {c.used} / {c.maxUses}
+                        </td>
+                        <td className="py-2.5 pr-3 text-muted-foreground">
+                          {c.expiresAt && !c.expiresAt.startsWith("2099")
+                            ? new Date(c.expiresAt).toLocaleDateString()
+                            : "No expiry"}
                         </td>
                         <td className="py-2.5">{c.active ? "Active" : "Paused"}</td>
                         <td className="flex gap-2 py-2.5">

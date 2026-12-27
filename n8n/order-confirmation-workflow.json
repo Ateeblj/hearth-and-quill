@@ -1,0 +1,50 @@
+{
+  "name": "Hearth & Quill - Order Confirmation Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-confirmation",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-order-confirmation",
+      "name": "Order Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "order-confirmation"
+    },
+    {
+      "parameters": {
+        "fromEmail": "orders@hearthandquill.com",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "=Order Confirmation - {{ $json.body.orderId }}",
+        "emailFormat": "text",
+        "text": "=Hi {{ $json.body.name }},\n\nThank you for your order with Hearth & Quill!\n\nOrder ID: {{ $json.body.orderId }}\nBook(s): {{ $json.body.book }}\nTotal: PKR {{ $json.body.price }}\n\nWe will notify you once your order ships.\n\nWarm regards,\nHearth & Quill"
+      },
+      "id": "send-email-order-confirmation",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

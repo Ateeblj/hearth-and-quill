@@ -9,6 +9,7 @@ import { Navbar } from "@/components/home/Navbar";
 import { Footer } from "@/components/home/Sections";
 import { ProductCard } from "@/components/home/ProductCard";
 import { books } from "@/components/home/data";
+import { ReviewForm } from "@/components/books/Reviewing";
 import { Gallery } from "@/components/books/Gallery";
 import { PurchasePanel } from "@/components/books/PurchasePanel";
 import {
@@ -38,25 +39,39 @@ export default function BookPage() {
     undefined,
   );
 
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
+    setFailed(false);
     let cancelled = false;
     // Instant client-side detail from local catalogue (no network wait).
     const local = buildDetail(String(slug));
-    setD(local ?? null);
+    setD(local ?? undefined);
 
     // Optionally refresh with live Mongo stock/price in the background.
     (async () => {
       try {
         const res = await getBookDetail({ data: { slug: String(slug) } });
-        if (!cancelled && res) setD(res);
+        if (!cancelled) setD(res ?? local ?? null);
       } catch {
-        // Keep the local catalogue detail already shown.
+        if (!cancelled) { if (local) setD(local); else setFailed(true); }
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [slug]);
+
+  if (failed) {
+    return (
+      <Shell>
+        <div className="container-page py-16 text-center">
+          <p>We couldn&apos;t load this book. Check your connection.</p>
+          <Button className="mt-4" onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      </Shell>
+    );
+  }
 
   if (d === undefined) {
     return (
@@ -144,6 +159,7 @@ export default function BookPage() {
       <InfoTabs d={d} />
       <AboutAuthor d={d} />
       <Reviews d={d} />
+      <ReviewForm key={d.book.slug} slug={d.book.slug} title={d.book.title} />
       <Related d={d} />
       <RecentlyViewed current={d.book.slug} />
     </Shell>

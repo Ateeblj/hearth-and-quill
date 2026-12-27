@@ -96,3 +96,29 @@ function mapMockStatus(
   };
   return map[s] || "confirmed";
 }
+
+export async function cancelMyOrder(orderNumber: string) {
+  const { getSession } = await import("@/lib/auth/actions");
+  const { connectMongo } = await import("@/lib/mongodb");
+  const { BookModel, CouponModel, OrderModel } = await import("@/lib/models");
+  const { isValidObjectId } = await import("mongoose");
+  const session = await getSession();
+  if (!session) return { ok: false as const, error: "Please sign in." };
+  await connectMongo();
+  // One atomic update, so stock is never restored twice.
+  const order: any = await OrderModel.findOneAndUpdate(
+    { orderNumber: String(orderNumber), userId: session.userId, status: { $in: ["pending", "confirmed"] }, paymentStatus: { $ne: "paid" } },
+    { $set: { status: "cancelled" } },
+    { new: true },
+  ).lean();
+  if (!order) return { ok: false as const, error: "This order can no longer be cancelled. Please contact us." };
+  for (const item of order.items ?? order.lines ?? []) {
+    const filter = isValidObjectId(item.bookId) ? { _id: item.bookId } : { slug: item.slug ?? item.bookId };
+    await BookModel.updateOne(filter, { $inc: { stock: item.quantity, sold: -item.quantity } });
+  }
+  const codes: string[] = order.couponCodes?.length ? order.couponCodes : String(order.couponCode ?? "").split(",");
+  for (const code of codes.map((c) => c.trim()).filter(Boolean)) {
+    await CouponModel.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+  }
+  return { ok: true as const };
+}

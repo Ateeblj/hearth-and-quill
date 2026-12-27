@@ -4,105 +4,118 @@ export type CouponRule = {
   discountValue: number;
   minimumSpendPkr: number;
   maximumUses: number;
+  usedCount?: number;
   expiresAt: string;
   active: boolean;
 };
 
-export type CouponCheck =
-  | { ok: true; code: string; discountPkr: number; rule: CouponRule }
-  | { ok: false; reason: "invalid" | "expired" | "usage-limit" }
-  | { ok: false; reason: "minimum-spend"; minimumSpendPkr: number; remainingPkr: number };
-
-const farFuture = "2099-12-31T23:59:59.000Z";
-
-/**
- * Built-in demo coupons (checkout works without Mongo).
- * Also mirrored in admin seed list so the back office shows the same codes.
- */
-export const mockCoupons: Record<string, CouponRule> = {
-  READ10: {
-    code: "READ10",
-    discountType: "percent",
-    discountValue: 10,
-    minimumSpendPkr: 2000,
-    maximumUses: 500,
-    expiresAt: farFuture,
-    active: true,
-  },
-  BOOK500: {
-    code: "BOOK500",
-    discountType: "fixed",
-    discountValue: 500,
-    minimumSpendPkr: 3500,
-    maximumUses: 300,
-    expiresAt: farFuture,
-    active: true,
-  },
-  WELCOME10: {
-    code: "WELCOME10",
-    discountType: "percent",
-    discountValue: 10,
-    minimumSpendPkr: 1500,
-    maximumUses: 1000,
-    expiresAt: farFuture,
-    active: true,
-  },
-  AUTUMN15: {
-    code: "AUTUMN15",
-    discountType: "percent",
-    discountValue: 15,
-    minimumSpendPkr: 2500,
-    maximumUses: 200,
-    expiresAt: farFuture,
-    active: true,
-  },
-  BOOKCLUB20: {
-    code: "BOOKCLUB20",
-    discountType: "percent",
-    discountValue: 20,
-    minimumSpendPkr: 4000,
-    maximumUses: 50,
-    expiresAt: farFuture,
-    active: true,
-  },
-  OLDREAD: {
-    code: "OLDREAD",
-    discountType: "percent",
-    discountValue: 10,
-    minimumSpendPkr: 0,
-    maximumUses: 100,
-    expiresAt: "2020-01-01T00:00:00.000Z",
-    active: true,
-  },
+export type AppliedCouponBreakdown = {
+  code: string;
+  discountType: "percent" | "fixed";
+  discountValue: number;
+  discountPkr: number;
 };
 
-export function evaluateCoupon(
-  code: string,
+export type CouponCheck =
+  | { ok: true; code: string; discountPkr: number; rule: CouponRule }
+  | { ok: false; reason: "invalid" | "expired" | "usage-limit" | "duplicate" | "database-error" }
+  | { ok: false; reason: "minimum-spend"; minimumSpendPkr: number; remainingPkr: number };
+
+export function evaluateCouponRule(
+  rule: CouponRule | null | undefined,
   subtotalPkr: number,
-  usedCount = 0,
+  usedCount = rule?.usedCount ?? 0,
   now = new Date(),
 ): CouponCheck {
-  const normalized = code.trim().toUpperCase();
-  const rule = mockCoupons[normalized];
   if (!rule || !rule.active) return { ok: false, reason: "invalid" };
-  if (Date.parse(rule.expiresAt) <= now.getTime()) return { ok: false, reason: "expired" };
+  if (rule.expiresAt && Date.parse(rule.expiresAt) <= now.getTime()) {
+    return { ok: false, reason: "expired" };
+  }
   if (usedCount >= rule.maximumUses) return { ok: false, reason: "usage-limit" };
   if (subtotalPkr < rule.minimumSpendPkr) {
-    return { ok: false, reason: "minimum-spend", minimumSpendPkr: rule.minimumSpendPkr, remainingPkr: rule.minimumSpendPkr - subtotalPkr };
+    return {
+      ok: false,
+      reason: "minimum-spend",
+      minimumSpendPkr: rule.minimumSpendPkr,
+      remainingPkr: rule.minimumSpendPkr - subtotalPkr,
+    };
   }
 
-  const discountPkr = rule.discountType === "percent"
-    ? Math.floor((subtotalPkr * rule.discountValue) / 100)
-    : Math.min(subtotalPkr, rule.discountValue);
+  const discountPkr =
+    rule.discountType === "percent"
+      ? Math.floor((subtotalPkr * rule.discountValue) / 100)
+      : Math.min(subtotalPkr, rule.discountValue);
+
   return { ok: true, code: rule.code, discountPkr, rule };
+}
+
+/**
+ * Stack multiple valid coupons:
+ * - Deduplicates by code (case-insensitive)
+ * - Applies percentage coupons first (compounded sequentially), then fixed amounts
+ * - Never lets the total go below 0
+ */
+export function calculateStackedCoupons(
+  rules: CouponRule[],
+  subtotalPkr: number,
+): { totalDiscountPkr: number; breakdown: AppliedCouponBreakdown[] } {
+  const seen = new Set<string>();
+  const unique: CouponRule[] = [];
+  for (const r of rules) {
+    const code = r.code.trim().toUpperCase();
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    unique.push({ ...r, code });
+  }
+
+  const percentRules = unique.filter((r) => r.discountType === "percent");
+  const fixedRules = unique.filter((r) => r.discountType === "fixed");
+
+  let remaining = Math.max(0, subtotalPkr);
+  const breakdown: AppliedCouponBreakdown[] = [];
+
+  for (const r of percentRules) {
+    const disc = Math.min(remaining, Math.floor((remaining * r.discountValue) / 100));
+    remaining = Math.max(0, remaining - disc);
+    breakdown.push({
+      code: r.code,
+      discountType: "percent",
+      discountValue: r.discountValue,
+      discountPkr: disc,
+    });
+  }
+
+  for (const r of fixedRules) {
+    const disc = Math.min(remaining, Math.max(0, Math.round(r.discountValue)));
+    remaining = Math.max(0, remaining - disc);
+    breakdown.push({
+      code: r.code,
+      discountType: "fixed",
+      discountValue: r.discountValue,
+      discountPkr: disc,
+    });
+  }
+
+  return {
+    totalDiscountPkr: Math.max(0, subtotalPkr - remaining),
+    breakdown,
+  };
 }
 
 export function couponErrorMessage(check: Extract<CouponCheck, { ok: false }>) {
   switch (check.reason) {
-    case "invalid": return "That coupon code isn’t valid.";
-    case "expired": return "That coupon has expired.";
-    case "usage-limit": return "That coupon has reached its use limit.";
-    case "minimum-spend": return `Add ${formatPkr(check.remainingPkr)} more to use this coupon.`;
+    case "invalid":
+      return "That coupon code isn’t valid.";
+    case "expired":
+      return "That coupon has expired.";
+    case "usage-limit":
+      return "That coupon has reached its use limit.";
+    case "duplicate":
+      return "That coupon is already applied.";
+    case "database-error":
+      return "Could not verify coupons right now. Please try again.";
+    case "minimum-spend":
+      return `Add ${formatPkr(check.remainingPkr)} more to use this coupon.`;
   }
 }
 

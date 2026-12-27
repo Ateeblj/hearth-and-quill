@@ -10,6 +10,18 @@ export const provinces = [
   "Azad Jammu and Kashmir",
 ] as const;
 
+export const cityProvince: Record<string, string> = {
+  Karachi: "Sindh", Hyderabad: "Sindh", Lahore: "Punjab", Rawalpindi: "Punjab", Faisalabad: "Punjab",
+  Multan: "Punjab", Sialkot: "Punjab", Islamabad: "Islamabad Capital Territory",
+  Peshawar: "Khyber Pakhtunkhwa", Quetta: "Balochistan",
+};
+
+function checkCity(address: { city: string; province: string }, context: z.RefinementCtx) {
+  if (address.city && cityProvince[address.city] !== address.province) {
+    context.addIssue({ code: "custom", path: ["shippingAddress", "city"], message: "Choose a delivery city in this province." });
+  }
+}
+
 export function normalizePakistanPhone(value: string) {
   return value.replace(/[\s()-]/g, "");
 }
@@ -93,6 +105,7 @@ export const checkoutFormSchema = z.object({
     .boolean()
     .refine((v) => v === true, { message: "Accept the order and return terms to continue." }),
 }).superRefine((values, context) => {
+  checkCity(values.shippingAddress, context);
   if (values.billingSameAsShipping) return;
   const billing = values.billingAddress;
   if (billing.line1.trim().length < 5) context.addIssue({ code: "custom", path: ["billingAddress", "line1"], message: "Enter your billing street address." });
@@ -122,7 +135,8 @@ export const orderSubmissionSchema = z.object({
   paymentMethod: z.enum(["cod", "easypaisa", "stripe", "cash_on_delivery"]),
   deliveryNotes: z.string().trim().max(500),
   orderNote: z.string().trim().max(500),
-  couponCode: z.string().trim().max(40),
+  couponCode: z.string().trim().max(200).optional().default(""),
+  couponCodes: z.array(z.string().trim().max(40)).max(10).optional(),
   termsAccepted: z.literal(true),
   website: z.string().max(0),
   startedAt: z.number().int().positive(),
@@ -133,6 +147,7 @@ export const orderSubmissionSchema = z.object({
     priceAtAdd: z.number().finite().positive(),
   })).min(1).max(100),
 }).superRefine((values, context) => {
+  checkCity(values.shippingAddress, context);
   if (!values.billingSameAsShipping && !values.billingAddress) {
     context.addIssue({ code: "custom", path: ["billingAddress"], message: "Enter a billing address." });
   }

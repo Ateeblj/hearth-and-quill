@@ -15,7 +15,7 @@ export function ProductCard({ book, className }: { book: Book; className?: strin
   const price = book.price + (getDefaultCartFormat(book._id) === "hardcover" ? HARDCOVER_EXTRA : 0);
   return (
     <article className={cn("group relative flex flex-col gap-3", className)}>
-      <a href={`/shop/${book.slug}`} className="block rounded-sm transition-transform duration-300 group-hover:-translate-y-1.5">
+      <a href={`/shop/${book.slug}`} className="transition duration-300 hover:-translate-y-2 hover:drop-shadow-xl motion-reduce:transform-none block rounded-sm transition-transform duration-300 group-hover:-translate-y-1.5">
         <BookCover book={book} className="transition-shadow duration-300 group-hover:shadow-paper" />
       </a>
       <button
@@ -37,6 +37,7 @@ export function ProductCard({ book, className }: { book: Book; className?: strin
         <div className="min-w-0">
           <h3 className="truncate font-display text-xl leading-tight">{book.title}</h3>
           <p className="truncate text-sm text-muted-foreground">{book.author}</p>
+          {book.stock < 5 && <p className="text-xs font-medium text-primary">{book.stock <= 0 ? "Out of stock" : `Only ${book.stock} left`}</p>}
           <p className="mt-1 text-sm font-medium">
             {formatPrice(price)}
             {book.compareAtPrice && <s className="ml-2 text-muted-foreground">{formatPrice(book.compareAtPrice + (price !== book.price ? HARDCOVER_EXTRA : 0))}</s>}

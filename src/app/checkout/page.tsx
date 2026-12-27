@@ -21,6 +21,7 @@ import {
   checkoutFormSchema,
   normalizePakistanPhone,
   provinces,
+  cityProvince,
   sanitizeEmailInput,
   sanitizeNameInput,
   sanitizePhoneInput,
@@ -121,6 +122,7 @@ export default function CheckoutPage() {
       ? await form.trigger(["fullName", "email", "phone", "shippingAddress.line1", "shippingAddress.line2", "shippingAddress.city", "shippingAddress.province", "shippingAddress.postalCode", "billingSameAsShipping", "billingAddress.line1", "billingAddress.city", "billingAddress.province", "billingAddress.postalCode", "deliveryNotes"])
       : await form.trigger(["deliveryMethod", "paymentMethod"]);
     if (valid) setStep((current) => current === 1 ? 2 : 3);
+    else setTimeout(() => document.querySelector("[aria-invalid='true']")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   };
 
   const placeOrder = async () => {
@@ -184,7 +186,8 @@ export default function CheckoutPage() {
         paymentMethod: formValues.paymentMethod,
         deliveryNotes: formValues.deliveryNotes,
         orderNote: formValues.orderNote,
-        couponCode: cart.couponCode ?? "",
+        couponCode: cart.couponCodes[0] ?? cart.couponCode ?? "",
+        couponCodes: cart.couponCodes,
         termsAccepted: true,
         website,
         startedAt: startedAt.current,
@@ -370,7 +373,7 @@ function AddressFields({ form, prefix }: { form: UseFormReturn<CheckoutFormValue
   const provinceName = name("province") as "shippingAddress.province" | "billingAddress.province";
   const provinceError = form.getFieldState(provinceName).error?.message;
   const provinceId = provinceName.replaceAll(".", "-");
-  return <div className="mt-4 grid gap-4 sm:grid-cols-2"><TextField form={form} name={name("line1")} label="Address line 1" autoComplete="address-line1" /><TextField form={form} name={name("line2")} label="Address line 2 (optional)" autoComplete="address-line2" /><TextField form={form} name={name("city")} label="City" autoComplete="address-level2" list={`${prefix}-city-list`} /><datalist id={`${prefix}-city-list`}>{cities.map((city) => <option key={city} value={city} />)}</datalist><div className="min-w-0"><label htmlFor={provinceId} className="mb-1.5 block text-sm font-medium">Province or territory</label><Controller name={provinceName} control={form.control} render={({ field }) => <Select value={String(field.value)} onValueChange={field.onChange}><SelectTrigger id={provinceId} className="h-11 bg-background" aria-invalid={!!provinceError} aria-describedby={provinceError ? `${provinceId}-error` : undefined}><SelectValue placeholder="Choose province" /></SelectTrigger><SelectContent>{provinces.map((province) => <SelectItem key={province} value={province}>{province}</SelectItem>)}</SelectContent></Select>} />{provinceError && <p id={`${provinceId}-error`} className="mt-1 text-sm text-destructive">{provinceError}</p>}</div><TextField form={form} name={name("postalCode")} label="Postal code" inputMode="numeric" autoComplete="postal-code" /></div>;
+  return <div className="mt-4 grid gap-4 sm:grid-cols-2"><TextField form={form} name={name("line1")} label="Address line 1" autoComplete="address-line1" /><TextField form={form} name={name("line2")} label="Address line 2 (optional)" autoComplete="address-line2" /><div className="min-w-0"><label className="mb-1.5 block text-sm font-medium">City</label><Controller name={name("city")} control={form.control} render={({ field, fieldState }) => <><Select value={String(field.value)} onValueChange={field.onChange}><SelectTrigger aria-label="City" aria-invalid={!!fieldState.error} className={`h-11 bg-background ${fieldState.error ? "border-destructive" : field.value ? "border-green-600" : ""}`}><SelectValue placeholder="Choose city" /></SelectTrigger><SelectContent className="max-h-60">{cities.filter((city) => cityProvince[city] === form.watch(name("province"))).map((city) => <SelectItem key={city} value={city}>{city}</SelectItem>)}</SelectContent></Select>{fieldState.error && <p className="mt-1 text-sm text-destructive">{fieldState.error.message}</p>}</>} /></div><div className="min-w-0"><label htmlFor={provinceId} className="mb-1.5 block text-sm font-medium">Province or territory</label><Controller name={provinceName} control={form.control} render={({ field }) => <Select value={String(field.value)} onValueChange={field.onChange}><SelectTrigger id={provinceId} className="h-11 bg-background" aria-invalid={!!provinceError} aria-describedby={provinceError ? `${provinceId}-error` : undefined}><SelectValue placeholder="Choose province" /></SelectTrigger><SelectContent>{provinces.map((province) => <SelectItem key={province} value={province}>{province}</SelectItem>)}</SelectContent></Select>} />{provinceError && <p id={`${provinceId}-error`} className="mt-1 text-sm text-destructive">{provinceError}</p>}</div><TextField form={form} name={name("postalCode")} label="Postal code" inputMode="numeric" autoComplete="postal-code" /></div>;
 }
 
 function TextField({

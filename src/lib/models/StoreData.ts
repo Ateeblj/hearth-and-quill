@@ -7,6 +7,7 @@ const CouponSchema = new Schema(
     discountValue: { type: Number, required: true, min: 0 },
     minimumSpendPkr: { type: Number, default: 0, min: 0 },
     maximumUses: { type: Number, default: 500, min: 1 },
+    usedCount: { type: Number, default: 0, min: 0 },
     expiresAt: { type: String, default: "2099-12-31T23:59:59.000Z" },
     active: { type: Boolean, default: true },
   },

@@ -32,6 +32,12 @@ export type CreateOrderInput = {
   deliveryNotes?: string;
   orderNote?: string;
   couponCode?: string | null;
+  appliedCoupons?: Array<{
+    code: string;
+    discountType: "percent" | "fixed";
+    discountValue: number;
+    discountPkr: number;
+  }>;
   discount?: number;
   paymentMethod: "cod" | "easypaisa" | "stripe";
   lines: Array<{
@@ -197,6 +203,7 @@ export async function createOrderInDb(input: CreateOrderInput): Promise<CreateOr
     status: input.paymentMethod === "cod" ? "confirmed" : "pending",
     notes: [input.deliveryNotes, input.orderNote].filter(Boolean).join("\n") || "",
     couponCode: input.couponCode || null,
+    appliedCoupons: input.appliedCoupons ?? [],
   })) as Record<string, any>;
 
   return {

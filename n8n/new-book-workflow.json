@@ -1,0 +1,50 @@
+{
+  "name": "Hearth & Quill - New Book Added Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-book",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-new-book",
+      "name": "New Book Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "new-book"
+    },
+    {
+      "parameters": {
+        "fromEmail": "catalog@hearthandquill.com",
+        "toEmail": "subscribers@hearthandquill.com",
+        "subject": "=New Book Added: {{ $json.body.title }} by {{ $json.body.author }}",
+        "emailFormat": "text",
+        "text": "=A new book just arrived at Hearth & Quill!\n\nTitle: {{ $json.body.title }}\nAuthor: {{ $json.body.author }}\nCategory: {{ $json.body.category }}\nPrice: Rs. {{ $json.body.price }}\n\nBrowse it in the shop under /shop/{{ $json.body.slug }}\n\n— Hearth & Quill"
+      },
+      "id": "send-email-new-book",
+      "name": "Send New Book Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "New Book Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send New Book Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

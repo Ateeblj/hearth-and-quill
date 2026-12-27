@@ -20,7 +20,8 @@ export const savedCartSchema = z.object({
   lines: z.array(cartLineSchema).max(100),
   savedLines: z.array(cartLineSchema).max(100),
   wishlist: z.array(z.string().min(1).max(120)).max(100),
-  couponCode: z.string().max(40).nullable(),
+  couponCode: z.string().max(40).nullable().optional(),
+  couponCodes: z.array(z.string().max(40)).max(10).optional(),
   orderNote: z.string().max(500),
 });
 

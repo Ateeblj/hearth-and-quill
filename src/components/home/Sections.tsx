@@ -88,6 +88,17 @@ export function FeaturedBooks() {
         ) : (
           <>
             <div className="relative mx-auto h-[500px] max-w-4xl sm:h-[540px]" data-reveal>
+              <div
+                className="absolute inset-0 transition-transform duration-200 ease-out motion-reduce:!transform-none"
+                onPointerMove={(e) => {
+                  if (e.pointerType !== "mouse") return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const x = (e.clientX - r.left) / r.width - 0.5;
+                  const y = (e.clientY - r.top) / r.height - 0.5;
+                  e.currentTarget.style.transform = `perspective(1000px) translate(${x * 40}px, ${y * 24}px) rotateY(${x * 12}deg) rotateX(${-y * 8}deg)`;
+                }}
+                onPointerLeave={(e) => { e.currentTarget.style.transform = ""; }}
+              >
               {featured.map((b, i) => {
                 const off = i - active;
                 const abs = Math.abs(off);
@@ -111,6 +122,7 @@ export function FeaturedBooks() {
                 );
               })}
             </div>
+              </div>
             <div className="mt-4 flex items-center justify-center gap-3">
               <button onClick={() => go(-1)} className="grid size-11 place-items-center rounded-md border border-foreground/20 hover:bg-secondary" aria-label="Previous book"><ChevronLeft className="size-5" /></button>
               <p className="eyebrow w-20 text-center" aria-live="polite">{active + 1} / {featured.length}</p>
@@ -151,7 +163,7 @@ export function Categories() {
                   {(c.covers.length ? c.covers : c.tones.map((t) => ({ title: c.name, author: "", tone: t, coverImage: "" }))).slice(0, 3).map((cover, j) => (
                     <div key={j} className={cn("absolute transition-transform duration-500", i === 0 ? "w-28 md:w-36" : "w-16")}
                       style={{ transform: `translateX(${(j - 1) * 55}%) rotate(${(j - 1) * 8}deg)`, zIndex: j === 1 ? 2 : 1 }}>
-                      <div className="transition-transform duration-500 group-hover:-translate-y-2">
+                      <div className="transition-transform duration-500 group-hover:-translate-y-4 group-hover:scale-110 group-hover:drop-shadow-xl motion-reduce:!transform-none">
                         <BookCover book={cover} size="sm" className="[&>span:nth-child(n+2)]:hidden" />
                       </div>
                     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { TitleSearch } from "@/components/admin/TitleSearch";
 import { useServerFn } from "@/lib/next-compat";
 import { ImagePlus, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -128,6 +129,15 @@ export function AdminBooksPanel() {
   const [publishing, setPublishing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCover, setEditCover] = useState<File | null>(null);
+  const [editPreview, setEditPreview] = useState("");
+  useEffect(() => {
+    if (!editCover) { setEditPreview(""); return; }
+    const url = URL.createObjectURL(editCover);
+    setEditPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [editCover]);
+  useEffect(() => setEditCover(null), [editingId]);
   const [editForm, setEditForm] = useState(emptyForm);
   const rowFileInput = useRef<HTMLInputElement>(null);
   const uploadTarget = useRef<string | null>(null);
@@ -330,6 +340,22 @@ export function AdminBooksPanel() {
       });
       if (res.ok) {
         toast.success("Book updated." + deployNote(res.deploy));
+        if (editCover) {
+          try {
+            const fd = new FormData();
+            fd.set("id", editingId);
+            fd.set("cover", await shrinkImage(editCover));
+            const up = await uploadCover(fd);
+            if (!up.ok) {
+              toast.error(("message" in up && up.message) || "Details saved, but the cover did not upload.");
+              return;
+            }
+          } catch (err) {
+            console.error("[cover upload]", err);
+            toast.error("Details saved, but the cover did not upload.");
+            return;
+          }
+        }
         setEditingId(null);
         await reload();
       } else {
@@ -434,6 +460,8 @@ export function AdminBooksPanel() {
 
       <input ref={rowFileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void handleRowUpload(e)} />
 
+      <TitleSearch titles={books.map((x) => x.title)} onSearch={(v) => { const hit = books.find((x) => x.title === v); if (hit) startEdit(hit); else { setQ(v); void reload(v); } }} />
+
       {showForm && (
         <form onSubmit={handleCreate} className="space-y-3 rounded-lg border border-border bg-card p-5">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -506,6 +534,13 @@ export function AdminBooksPanel() {
               ))}
             </select>
             <input placeholder="ISBN" value={editForm.isbn} onChange={(e) => setEditForm((f) => ({ ...f, isbn: e.target.value }))} className={input} />
+          </div>
+          <div className="flex items-center gap-3">
+            {editPreview && <img src={editPreview} alt="New cover preview" className="h-24 w-16 rounded-sm object-cover" />}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-secondary">
+              <ImagePlus className="size-4" /> Change cover photo
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => setEditCover(e.target.files?.[0] ?? null)} />
+            </label>
           </div>
           <textarea placeholder="Short blurb" value={editForm.blurb} onChange={(e) => setEditForm((f) => ({ ...f, blurb: e.target.value }))} rows={2} className="w-full rounded-md border border-input bg-paper px-3 py-2 text-sm" />
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">

@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCartProductVariant } from "@/components/cart/cart-model";
-import { couponErrorMessage, evaluateCoupon, mockCoupons } from "@/components/cart/coupons";
+import { calculateStackedCoupons, couponErrorMessage, evaluateCouponRule, type CouponRule } from "@/components/cart/coupons";
 import { orderSubmissionSchema } from "@/components/cart/checkout.schemas";
 import { toPaymentCode } from "@/components/cart/payment-provider";
 import { createOrderInDb } from "@/lib/orders";
@@ -12,7 +12,7 @@ import { connectMongo } from "@/lib/mongodb";
 import { HARDCOVER_EXTRA } from "@/lib/constants";
 import { getSession } from "@/lib/auth/actions";
 import { getRequestHeader } from "@/lib/next-compat/server";
-import { saveDemoOrder } from "@/lib/demo-orders";
+import { formatBookSummary, sendOrderConfirmationWebhook } from "@/lib/webhooks";
 import type { Format } from "@/components/books/catalog";
 
 
@@ -74,6 +74,7 @@ async function persistDemoOrder(args: {
   const shipping = Math.max(0, totalPkr - subtotal);
   const now = new Date().toISOString();
   try {
+    const { saveDemoOrder } = await import("@/lib/demo-orders");
     await saveDemoOrder({
       orderNumber,
       status: paymentMethod === "cod" || paymentMethod === "cash_on_delivery" ? "confirmed" : "pending",
@@ -222,57 +223,95 @@ export async function previewStoreCoupon(payload: { data?: unknown } | unknown) 
   const data = couponPreviewSchema.parse(unwrapPayload(payload));
   const code = data.code.trim().toUpperCase();
 
-  // 1) Mongo coupon (when available)
   try {
     await connectMongo();
     const dbCoupon = await CouponModel.findOne({ code }).lean();
-    const usedCount = await OrderModel.countDocuments({
-      couponCode: code,
-      status: { $ne: "cancelled" },
-    }).catch(() => 0);
-    if (dbCoupon) {
-      return applyCouponRule(
-        code,
-        data.subtotalPkr,
-        {
-          active: Boolean(dbCoupon.active),
-          discountType: dbCoupon.discountType as "percent" | "fixed",
-          discountValue: Number(dbCoupon.discountValue),
-          minimumSpendPkr: Number(dbCoupon.minimumSpendPkr),
-          maximumUses: Number(dbCoupon.maximumUses),
-          expiresAt: dbCoupon.expiresAt ? String(dbCoupon.expiresAt) : undefined,
-        },
-        usedCount,
-      );
+    if (!dbCoupon) {
+      return { ok: false as const, reason: "invalid" as const, message: "That coupon code isn’t valid." };
     }
-  } catch {
-    // continue to local / built-in
+    const usedCount = Number(dbCoupon.usedCount ?? 0);
+    return applyCouponRule(
+      code,
+      data.subtotalPkr,
+      {
+        active: Boolean(dbCoupon.active),
+        discountType: dbCoupon.discountType as "percent" | "fixed",
+        discountValue: Number(dbCoupon.discountValue),
+        minimumSpendPkr: Number(dbCoupon.minimumSpendPkr),
+        maximumUses: Number(dbCoupon.maximumUses),
+        expiresAt: dbCoupon.expiresAt ? String(dbCoupon.expiresAt) : undefined,
+      },
+      usedCount,
+    );
+  } catch (err) {
+    console.error("[previewStoreCoupon]", err);
+    return {
+      ok: false as const,
+      reason: "database-error" as const,
+      message: "Could not verify coupon right now. Please try again.",
+    };
+  }
+}
+
+const multiCouponSchema = z.object({
+  codes: z.array(z.string().trim().min(1).max(40)).max(10),
+  subtotalPkr: z.number().int().nonnegative(),
+});
+
+export async function evaluateStoreCoupons(payload: { data?: unknown } | unknown) {
+  const data = multiCouponSchema.parse(unwrapPayload(payload));
+  const uniqueCodes = Array.from(new Set(data.codes.map((c) => c.trim().toUpperCase()).filter(Boolean)));
+  if (uniqueCodes.length === 0) {
+    return { ok: true as const, totalDiscountPkr: 0, breakdown: [], invalidMessages: [] as Array<{ code: string; message: string }> };
   }
 
-  // 2) Admin local coupons (created in admin without Mongo)
   try {
-    const { localListCoupons } = await import("@/lib/admin-local-store");
-    const local = await localListCoupons();
-    const found = local.find((c) => c.code.toUpperCase() === code);
-    if (found) {
-      return applyCouponRule(code, data.subtotalPkr, {
-        active: found.active,
-        discountType: found.type,
-        discountValue: found.value,
-        minimumSpendPkr: found.minSpend,
-        maximumUses: found.maxUses,
-      });
-    }
-  } catch {
-    // continue
-  }
+    await connectMongo();
+    const docs = await CouponModel.find({ code: { $in: uniqueCodes } }).lean();
+    const docMap = new Map(docs.map((d) => [String(d.code).toUpperCase(), d]));
 
-  // 3) Built-in demo coupons (READ10, BOOK500, WELCOME10, …)
-  const checked = evaluateCoupon(code, data.subtotalPkr);
-  if (!checked.ok) {
-    return { ok: false as const, reason: checked.reason, message: couponErrorMessage(checked) };
+    const validRules: CouponRule[] = [];
+    const invalidMessages: Array<{ code: string; message: string }> = [];
+
+    for (const code of uniqueCodes) {
+      const doc = docMap.get(code);
+      if (!doc) {
+        invalidMessages.push({ code, message: `${code}: That coupon code isn’t valid.` });
+        continue;
+      }
+      const rule: CouponRule = {
+        code,
+        discountType: doc.discountType as "percent" | "fixed",
+        discountValue: Number(doc.discountValue),
+        minimumSpendPkr: Number(doc.minimumSpendPkr),
+        maximumUses: Number(doc.maximumUses),
+        usedCount: Number(doc.usedCount ?? 0),
+        expiresAt: doc.expiresAt ? String(doc.expiresAt) : "2099-12-31T23:59:59.000Z",
+        active: Boolean(doc.active),
+      };
+      const check = evaluateCouponRule(rule, data.subtotalPkr, rule.usedCount ?? 0);
+      if (!check.ok) {
+        invalidMessages.push({ code, message: `${code}: ${couponErrorMessage(check)}` });
+        continue;
+      }
+      validRules.push(rule);
+    }
+
+    const stacked = calculateStackedCoupons(validRules, data.subtotalPkr);
+    return {
+      ok: true as const,
+      totalDiscountPkr: stacked.totalDiscountPkr,
+      breakdown: stacked.breakdown,
+      invalidMessages,
+    };
+  } catch (err) {
+    console.error("[evaluateStoreCoupons]", err);
+    return {
+      ok: false as const,
+      error: "DATABASE_ERROR" as const,
+      message: "Could not verify coupons right now. Please try again.",
+    };
   }
-  return { ok: true as const, code: checked.code, discountPkr: checked.discountPkr };
 }
 
 export async function createCashOrder(payload: { data?: unknown } | unknown) {
@@ -289,7 +328,12 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
 
   const lines = [];
   let subtotalPkr = 0;
-  await connectMongo().catch(() => { });
+  try {
+    await connectMongo();
+  } catch (dbConnErr) {
+    console.error("[createCashOrder] connectMongo failed", dbConnErr);
+    return { ok: false as const, error: "SERVER_ERROR" };
+  }
 
   for (const item of data.items) {
     // Prefer live MongoDB BookModel, fall back to static catalog-model
@@ -373,73 +417,71 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
     });
   }
 
-  let coupon: {
-    code: string;
-    discountType: "percent" | "fixed";
-    discountValue: number;
-    minimumSpendPkr: number;
-    maximumUses: number;
-    expiresAt: string;
-    active: boolean;
-  } | null = null;
-  if (data.couponCode.trim()) {
-    const code = data.couponCode.trim().toUpperCase();
-    const dbCoupon = await CouponModel.findOne({ code }).lean().catch(() => null);
-    const usedCount = await OrderModel.countDocuments({ couponCode: code, status: { $ne: "cancelled" } }).catch(() => 0);
-    if (dbCoupon) {
-      if (!dbCoupon.active) return { ok: false as const, error: "COUPON_INVALID" };
-      if (Date.parse(dbCoupon.expiresAt) < Date.now()) return { ok: false as const, error: "COUPON_EXPIRED" };
-      if (usedCount >= dbCoupon.maximumUses) return { ok: false as const, error: "COUPON_LIMIT_REACHED" };
-      if (subtotalPkr < dbCoupon.minimumSpendPkr) return { ok: false as const, error: "COUPON_MINIMUM_SPEND" };
-      coupon = {
+  const rawCodes =
+    data.couponCodes && data.couponCodes.length > 0
+      ? data.couponCodes
+      : data.couponCode
+        ? data.couponCode.split(",")
+        : [];
+  const requestedCodes = Array.from(
+    new Set(rawCodes.map((c) => c.trim().toUpperCase()).filter(Boolean)),
+  );
+
+  const couponRules: CouponRule[] = [];
+  const incrementedCodes: string[] = [];
+  const rollbackCoupons = async () => {
+    for (const code of incrementedCodes) {
+      await CouponModel.updateOne({ code }, { $inc: { usedCount: -1 } }).catch(() => {});
+    }
+  };
+
+  if (requestedCodes.length > 0) {
+    const dbCoupons = await CouponModel.find({ code: { $in: requestedCodes } }).lean();
+    const docMap = new Map(dbCoupons.map((d) => [String(d.code).toUpperCase(), d]));
+
+    for (const code of requestedCodes) {
+      const dbCoupon = docMap.get(code);
+      if (!dbCoupon || !dbCoupon.active) {
+        return { ok: false as const, error: "COUPON_INVALID" };
+      }
+      if (dbCoupon.expiresAt && Date.parse(String(dbCoupon.expiresAt)) <= Date.now()) {
+        return { ok: false as const, error: "COUPON_EXPIRED" };
+      }
+      if (Number(dbCoupon.usedCount ?? 0) >= Number(dbCoupon.maximumUses)) {
+        return { ok: false as const, error: "COUPON_LIMIT_REACHED" };
+      }
+      if (subtotalPkr < Number(dbCoupon.minimumSpendPkr)) {
+        return { ok: false as const, error: "COUPON_MINIMUM_SPEND" };
+      }
+    }
+
+    // Atomically reserve 1 use on each coupon so two customers cannot both take the last use.
+    for (const code of requestedCodes) {
+      const locked = await CouponModel.findOneAndUpdate(
+        {
+          code,
+          active: true,
+          $expr: { $lt: [{ $ifNull: ["$usedCount", 0] }, "$maximumUses"] },
+        },
+        { $inc: { usedCount: 1 } },
+        { new: true },
+      ).lean();
+
+      if (!locked) {
+        await rollbackCoupons();
+        return { ok: false as const, error: "COUPON_LIMIT_REACHED" };
+      }
+      incrementedCodes.push(code);
+      couponRules.push({
         code,
-        discountType: dbCoupon.discountType as "percent" | "fixed",
-        discountValue: dbCoupon.discountValue,
-        minimumSpendPkr: dbCoupon.minimumSpendPkr,
-        maximumUses: dbCoupon.maximumUses,
-        expiresAt: dbCoupon.expiresAt,
-        active: dbCoupon.active,
-      };
-    } else {
-      // Admin local coupons (no Mongo)
-      try {
-        const { localListCoupons } = await import("@/lib/admin-local-store");
-        const local = await localListCoupons();
-        const found = local.find((c) => c.code.toUpperCase() === code);
-        if (found) {
-          if (!found.active) return { ok: false as const, error: "COUPON_INVALID" };
-          if (subtotalPkr < found.minSpend) return { ok: false as const, error: "COUPON_MINIMUM_SPEND" };
-          if (found.used >= found.maxUses) return { ok: false as const, error: "COUPON_LIMIT_REACHED" };
-          coupon = {
-            code: found.code.toUpperCase(),
-            discountType: found.type,
-            discountValue: found.value,
-            minimumSpendPkr: found.minSpend,
-            maximumUses: found.maxUses,
-            expiresAt: "2099-12-31T23:59:59.000Z",
-            active: found.active,
-          };
-        }
-      } catch {
-        /* ignore */
-      }
-      if (!coupon) {
-        const rule = mockCoupons[code];
-        if (!rule) return { ok: false as const, error: "COUPON_INVALID" };
-        const firstCheck = evaluateCoupon(rule.code, subtotalPkr, usedCount);
-        if (!firstCheck.ok) {
-          return { ok: false as const, error: couponErrorToOrderError(firstCheck.reason) };
-        }
-        coupon = {
-          code: rule.code,
-          discountType: rule.discountType,
-          discountValue: rule.discountValue,
-          minimumSpendPkr: rule.minimumSpendPkr,
-          maximumUses: rule.maximumUses,
-          expiresAt: rule.expiresAt,
-          active: rule.active,
-        };
-      }
+        discountType: locked.discountType as "percent" | "fixed",
+        discountValue: Number(locked.discountValue),
+        minimumSpendPkr: Number(locked.minimumSpendPkr),
+        maximumUses: Number(locked.maximumUses),
+        usedCount: Number(locked.usedCount ?? 0),
+        expiresAt: locked.expiresAt ? String(locked.expiresAt) : "2099-12-31T23:59:59.000Z",
+        active: Boolean(locked.active),
+      });
     }
   }
 
@@ -453,11 +495,8 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
 
   try {
     void fingerprintHash;
-    const discount = coupon
-      ? coupon.discountType === "percent"
-        ? Math.floor((subtotalPkr * coupon.discountValue) / 100)
-        : Math.min(subtotalPkr, coupon.discountValue)
-      : 0;
+    const stacked = calculateStackedCoupons(couponRules, subtotalPkr);
+    const discount = stacked.totalDiscountPkr;
 
     let userId: string | null = null;
     try {
@@ -487,7 +526,8 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
       deliveryMethod: data.deliveryMethod,
       deliveryNotes: data.deliveryNotes,
       orderNote: data.orderNote,
-      couponCode: coupon?.code ?? null,
+      couponCode: stacked.breakdown.map((b) => b.code).join(", ") || null,
+      appliedCoupons: stacked.breakdown,
       discount,
       paymentMethod: paymentCode,
       lines: lines.map((l) => ({
@@ -502,64 +542,10 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
       })),
     };
 
-    let result: Awaited<ReturnType<typeof createOrderInDb>>;
-    try {
-      result = await createOrderInDb(orderInput);
-    } catch (dbErr) {
-      console.error("[createCashOrder] createOrderInDb threw", dbErr);
-      const mockNumber = `BK-${Math.floor(10000 + Math.random() * 89999)}`;
-      const mockTotal =
-        Math.max(0, subtotalPkr - discount) +
-        (data.deliveryMethod === "express" ? 350 : subtotalPkr - discount >= 3000 ? 0 : 200);
-      const paymentStatus = paymentCode === "cod" ? "pending" : "awaiting_payment";
-      await persistDemoOrder({
-        orderNumber: mockNumber,
-        totalPkr: mockTotal,
-        paymentMethod: paymentCode,
-        paymentStatus,
-        data,
-        lines,
-      });
-      return {
-        ok: true as const,
-        orderNumber: mockNumber,
-        totalPkr: mockTotal,
-        paymentStatus: paymentCode === "cod" ? "pending" : "awaiting_payment",
-        paymentMethod: paymentCode,
-        clientSecret: undefined,
-        redirectUrl: undefined,
-        paymentReference: paymentCode === "cod" ? `COD-${mockNumber}` : undefined,
-        paymentMessage: paymentCode === "cod" ? "Pay in cash when your books arrive." : undefined,
-      };
-    }
+    const result = await createOrderInDb(orderInput);
 
     if (!result.ok) {
-      if (result.error === "SERVER_ERROR" || !result.error) {
-        const mockNumber = `BK-${Math.floor(10000 + Math.random() * 89999)}`;
-        const mockTotal =
-          Math.max(0, subtotalPkr - discount) +
-          (data.deliveryMethod === "express" ? 350 : subtotalPkr - discount >= 3000 ? 0 : 200);
-        const paymentStatus = paymentCode === "cod" ? "pending" : "awaiting_payment";
-        await persistDemoOrder({
-          orderNumber: mockNumber,
-          totalPkr: mockTotal,
-          paymentMethod: paymentCode,
-          paymentStatus,
-          data,
-          lines,
-        });
-        return {
-          ok: true as const,
-          orderNumber: mockNumber,
-          totalPkr: mockTotal,
-          paymentStatus: paymentCode === "cod" ? "pending" : "awaiting_payment",
-          paymentMethod: paymentCode,
-          clientSecret: undefined,
-          redirectUrl: undefined,
-          paymentReference: paymentCode === "cod" ? `COD-${mockNumber}` : undefined,
-          paymentMessage: paymentCode === "cod" ? "Pay in cash when your books arrive." : undefined,
-        };
-      }
+      await rollbackCoupons();
       return {
         ok: false as const,
         error: result.error ?? "SERVER_ERROR",
@@ -584,6 +570,13 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
     if (!payment.ok) {
       console.error("[payment]", payment.error, payment.message);
       if (paymentCode === "cod") {
+        await sendOrderConfirmationWebhook({
+          email: data.contact.email,
+          name: data.contact.name,
+          book: formatBookSummary(lines),
+          price: result.totalPkr,
+          orderId: result.orderNumber,
+        });
         return {
           ok: true as const,
           orderNumber: result.orderNumber,
@@ -596,6 +589,7 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
           paymentMessage: "Pay in cash when your books arrive.",
         };
       }
+      await rollbackCoupons();
       await OrderModel.updateOne({ orderNumber: result.orderNumber }, { $set: { status: "cancelled" } }).catch(() => { });
       for (const l of lines) {
         if (!l.isPreorder) {
@@ -620,6 +614,14 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
       console.warn("[createCashOrder] could not update payment fields", e);
     }
 
+    await sendOrderConfirmationWebhook({
+      email: data.contact.email,
+      name: data.contact.name,
+      book: formatBookSummary(lines),
+      price: result.totalPkr,
+      orderId: result.orderNumber,
+    });
+
     return {
       ok: true as const,
       orderNumber: result.orderNumber,
@@ -633,39 +635,8 @@ export async function createCashOrder(payload: { data?: unknown } | unknown) {
     };
   } catch (err) {
     console.error("[createCashOrder]", err);
-    const mockNumber = `BK-${Math.floor(10000 + Math.random() * 89999)}`;
-    let mockSubtotal = 0;
-    try {
-      for (const item of data.items) {
-        const resolved = getCartProductVariant(item.bookId, item.format);
-        const unit = resolved?.variant.price ?? item.priceAtAdd ?? 0;
-        mockSubtotal += unit * item.quantity;
-      }
-    } catch {
-      mockSubtotal = data.items.reduce((s, i) => s + (i.priceAtAdd || 0) * i.quantity, 0);
-    }
-    const mockShipping =
-      data.deliveryMethod === "express" ? 350 : mockSubtotal >= 3000 ? 0 : 200;
-    const mockTotal = Math.max(0, mockSubtotal) + mockShipping;
-    const paymentMethod = toPaymentCode(data.paymentMethod ?? "cod");
-    await persistDemoOrder({
-      orderNumber: mockNumber,
-      totalPkr: mockTotal,
-      paymentMethod,
-      paymentStatus: "pending",
-      data,
-    });
-    return {
-      ok: true as const,
-      orderNumber: mockNumber,
-      totalPkr: mockTotal,
-      paymentStatus: "pending",
-      paymentMethod,
-      clientSecret: undefined,
-      redirectUrl: undefined,
-      paymentReference: `COD-${mockNumber}`,
-      paymentMessage: "Pay in cash when your books arrive.",
-    };
+    await rollbackCoupons();
+    return { ok: false as const, error: "SERVER_ERROR" };
   }
 }
 
@@ -676,4 +647,58 @@ function couponErrorToOrderError(reason: string) {
     case "usage-limit": return "COUPON_LIMIT_REACHED";
     default: return "COUPON_INVALID";
   }
+}
+
+const abandonedCartSchema = z.object({
+  email: z.string().email().optional(),
+  name: z.string().optional(),
+  items: z.array(
+    z.object({
+      bookId: z.string(),
+      format: z.enum(["paperback", "hardcover"]),
+      quantity: z.number().int().positive(),
+      priceAtAdd: z.number().nonnegative(),
+    }),
+  ).min(1),
+  cartUrl: z.string().optional(),
+});
+
+/**
+ * Trigger the n8n abandoned-cart reminder webhook if a customer leaves items in their cart.
+ * Uses the authenticated user's email/name when available, or falls back to any email/name provided.
+ */
+export async function notifyAbandonedCart(payload: { data?: unknown } | unknown) {
+  const raw = payload && typeof payload === "object" && "data" in (payload as object)
+    ? (payload as { data: unknown }).data
+    : payload;
+  const parsed = abandonedCartSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false as const, sent: false };
+
+  const session = await getSession().catch(() => null);
+  const email = parsed.data.email?.trim() || session?.email?.trim();
+  if (!email) return { ok: false as const, sent: false, reason: "no_email" as const };
+
+  const name = parsed.data.name?.trim() || session?.name?.trim() || "Reader";
+  const resolvedItems = parsed.data.items.map((item) => {
+    const resolved = getCartProductVariant(item.bookId, item.format);
+    return {
+      title: resolved?.book.title || "Book",
+      quantity: item.quantity,
+      unitPrice: resolved?.variant.price ?? item.priceAtAdd,
+    };
+  });
+  const subtotal = resolvedItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const itemCount = resolvedItems.reduce((sum, i) => sum + i.quantity, 0);
+
+  const { sendAbandonedCartWebhook } = await import("@/lib/webhooks");
+  const result = await sendAbandonedCartWebhook({
+    email,
+    name,
+    book: formatBookSummary(resolvedItems),
+    subtotal,
+    itemCount,
+    cartUrl: parsed.data.cartUrl || "/cart",
+  });
+
+  return { ok: true as const, ...result };
 }

@@ -295,6 +295,7 @@ export function OrderConfirmation({ orderNumber = "BK-10231" }: { orderNumber?: 
                       <p className="mt-1 text-xs capitalize text-muted-foreground">
                         {line.format} <span aria-hidden="true">·</span> Qty {line.quantity}
                       </p>
+                      <Link href={`/shop/${line.slug}#write-review`} className="text-xs underline">Write a review</Link>
                     </div>
                     <p className="shrink-0 text-sm font-medium tabular-nums">{formatPrice(line.lineTotal)}</p>
                   </li>

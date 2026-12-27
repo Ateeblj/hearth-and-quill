@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { connectMongo } from "@/lib/mongodb";
-import { ContactMessageModel, ReviewModel, StoreSettingModel } from "@/lib/models";
+import { ContactMessageModel, OrderModel, ReviewModel, StoreSettingModel } from "@/lib/models";
 import { getSession } from "@/lib/auth/actions";
 import { FREE_SHIPPING_OVER } from "@/lib/constants";
 
@@ -100,7 +100,7 @@ export async function submitBookReview(data: {
       authorName: session.name,
       rating: parsed.data.rating,
       text: parsed.data.text,
-      verified: true,
+      verified: Boolean(await OrderModel.exists({ userId: session.userId, "lines.slug": parsed.data.bookSlug, status: { $ne: "cancelled" } })),
       status: "pending",
     });
     return { ok: true as const, message: "Thank you! Your review is awaiting approval." };
@@ -108,4 +108,10 @@ export async function submitBookReview(data: {
     console.error("[submitBookReview]", e);
     return { ok: false as const, error: "Could not submit review." };
   }
+}
+
+export async function listApprovedReviews(limit = 6) {
+  await connectMongo();
+  const docs = await ReviewModel.find({ status: "approved" }).sort({ createdAt: -1 }).limit(Math.min(limit, 100)).lean();
+  return docs.map((d) => ({ id: String(d._id), book: String(d.bookTitle), author: String(d.authorName), rating: Number(d.rating), text: String(d.text) }));
 }

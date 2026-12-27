@@ -65,6 +65,17 @@ const OrderSchema = new Schema(
     },
     notes: { type: String, default: "" },
     couponCode: { type: String, default: null },
+    appliedCoupons: {
+      type: [
+        {
+          code: { type: String, required: true },
+          discountType: { type: String, enum: ["percent", "fixed"], required: true },
+          discountValue: { type: Number, required: true },
+          discountPkr: { type: Number, required: true },
+        },
+      ],
+      default: [],
+    },
     trackingNumber: { type: String, default: null },
   },
   {
@@ -130,6 +141,12 @@ export type Order = {
   status: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
   notes?: string;
   couponCode?: string | null;
+  appliedCoupons?: Array<{
+    code: string;
+    discountType: "percent" | "fixed";
+    discountValue: number;
+    discountPkr: number;
+  }>;
   trackingNumber?: string | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;

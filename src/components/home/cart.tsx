@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useServerFn } from "@/lib/next-compat";
 import { toast } from "sonner";
 import { getCartProductVariant, getDefaultCartFormat, cartLineKey, cartQuantityLimit, savedCartSchema, type CartLine } from "@/components/cart/cart-model";
-import { couponErrorMessage, evaluateCoupon } from "@/components/cart/coupons";
-import { getLiveCartAvailability, previewStoreCoupon } from "@/components/cart/cart.functions";
+import { type AppliedCouponBreakdown } from "@/components/cart/coupons";
+import { evaluateStoreCoupons, getLiveCartAvailability, notifyAbandonedCart, previewStoreCoupon } from "@/components/cart/cart.functions";
 import type { Format } from "@/components/books/catalog";
 
 const CART_STORAGE_KEY = "hq-cart-v2";
@@ -15,6 +15,7 @@ type CartSnapshot = {
   savedLines: CartLine[];
   wishlist: string[];
   couponCode: string | null;
+  couponCodes: string[];
   orderNote: string;
 };
 
@@ -41,6 +42,8 @@ type CartContextValue = {
   subtotal: number;
   wishlist: Set<string>;
   couponCode: string | null;
+  couponCodes: string[];
+  appliedCoupons: AppliedCouponBreakdown[];
   couponDiscount: number;
   couponMessage: string;
   orderNote: string;
@@ -61,12 +64,13 @@ type CartContextValue = {
   clearCart: () => void;
   setOrderNote: (note: string) => void;
   applyCoupon: (code: string) => Promise<CouponApplyResult>;
+  removeCoupon: (code: string) => void;
   clearCoupon: () => void;
   availableStock: (line: CartLine) => number;
   refreshStock: () => Promise<void>;
 };
 
-const initialCart: CartSnapshot = { lines: [], savedLines: [], wishlist: [], couponCode: null, orderNote: "" };
+const initialCart: CartSnapshot = { lines: [], savedLines: [], wishlist: [], couponCode: null, couponCodes: [], orderNote: "" };
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -78,6 +82,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const refreshAvailability = useServerFn(getLiveCartAvailability);
   const previewCoupon = useServerFn(previewStoreCoupon);
+  const evaluateCoupons = useServerFn(evaluateStoreCoupons);
+  const triggerAbandonedCart = useServerFn(notifyAbandonedCart);
+  const [appliedCoupons, setAppliedCoupons] = useState<AppliedCouponBreakdown[]>([]);
+  const [couponDiscount, setCouponDiscount] = useState(0);
   const refreshVersion = useRef(0);
   const adding = useRef(new Set<string>());
 
@@ -87,7 +95,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (stored) {
         const parsed: unknown = JSON.parse(stored);
         const result = savedCartSchema.safeParse(parsed);
-        if (result.success) setSnapshot(result.data);
+        if (result.success) {
+          const migratedCodes = Array.from(
+            new Set(
+              [
+                ...(result.data.couponCodes ?? []),
+                ...(result.data.couponCode ? [result.data.couponCode] : []),
+              ]
+                .map((c) => c.trim().toUpperCase())
+                .filter(Boolean),
+            ),
+          );
+          setSnapshot({
+            ...result.data,
+            couponCode: migratedCodes[0] ?? null,
+            couponCodes: migratedCodes,
+          });
+        }
       }
     } catch {
       window.localStorage.removeItem(CART_STORAGE_KEY);
@@ -136,6 +160,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [isReady, lineRefs, refreshStock]);
 
+  useEffect(() => {
+    if (!isReady || snapshot.lines.length === 0) return;
+    const signature = snapshot.lines
+      .map((l) => `${l.bookId}:${l.format}:${l.quantity}`)
+      .sort()
+      .join("|");
+    const delayMs = Number(process.env.NEXT_PUBLIC_ABANDONED_CART_DELAY_MS) || 30 * 60 * 1000;
+    const timer = window.setTimeout(() => {
+      try {
+        const sentKey = "hq-abandoned-cart-sent";
+        if (window.sessionStorage.getItem(sentKey) === signature) return;
+        let email: string | undefined;
+        let name: string | undefined;
+        const rawForm = window.sessionStorage.getItem("hq-checkout-form-v1");
+        if (rawForm) {
+          const parsed = JSON.parse(rawForm) as { email?: string; name?: string };
+          if (parsed.email) email = parsed.email;
+          if (parsed.name) name = parsed.name;
+        }
+        void triggerAbandonedCart({
+          data: {
+            email,
+            name,
+            items: snapshot.lines.map((l) => ({
+              bookId: l.bookId,
+              format: l.format,
+              quantity: l.quantity,
+              priceAtAdd: l.priceAtAdd,
+            })),
+            cartUrl: `${window.location.origin}/cart`,
+          },
+        }).then((res) => {
+          if (res?.sent) {
+            window.sessionStorage.setItem(sentKey, signature);
+          }
+        }).catch(() => {});
+      } catch {
+        // ignore storage/network errors
+      }
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [isReady, snapshot.lines, triggerAbandonedCart]);
+
   const subtotal = useMemo(
     () => snapshot.lines.reduce((sum, line) => sum + line.priceAtAdd * line.quantity, 0),
     [snapshot.lines],
@@ -144,12 +211,37 @@ export function CartProvider({ children }: { children: ReactNode }) {
     () => snapshot.lines.reduce((sum, line) => sum + line.quantity, 0),
     [snapshot.lines],
   );
-  const couponDiscount = useMemo(() => {
-    if (!snapshot.couponCode) return 0;
-    const result = evaluateCoupon(snapshot.couponCode, subtotal);
-    return result.ok ? result.discountPkr : 0;
-  }, [snapshot.couponCode, subtotal]);
   const wishlist = useMemo(() => new Set(snapshot.wishlist), [snapshot.wishlist]);
+
+  useEffect(() => {
+    if (!isReady) return;
+    if (snapshot.couponCodes.length === 0 || subtotal <= 0) {
+      setAppliedCoupons([]);
+      setCouponDiscount(0);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await evaluateCoupons({ data: { codes: snapshot.couponCodes, subtotalPkr: subtotal } });
+        if (cancelled) return;
+        if (res.ok) {
+          setAppliedCoupons(res.breakdown);
+          setCouponDiscount(res.totalDiscountPkr);
+          if (res.invalidMessages.length > 0) {
+            setCouponMessage(res.invalidMessages[0].message);
+          }
+        } else {
+          setCouponMessage(res.message);
+        }
+      } catch {
+        if (!cancelled) setCouponMessage("Could not verify coupons right now. Please try again.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, snapshot.couponCodes, subtotal, evaluateCoupons]);
 
   const availableStock = useCallback((line: CartLine) => {
     const live = liveItems.find((item) => item.bookId === line.bookId && item.format === line.format);
@@ -313,13 +405,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCouponMessage("Enter a coupon code.");
       return { ok: false, message: "Enter a coupon code." };
     }
+    if (snapshot.couponCodes.includes(normalized)) {
+      const msg = "That coupon is already applied.";
+      setCouponMessage(msg);
+      return { ok: false, message: msg };
+    }
     try {
       const result = await previewCoupon({ data: { code: normalized, subtotalPkr: subtotal } });
       if (!result.ok) {
         setCouponMessage(result.message);
         return { ok: false, message: result.message };
       }
-      setSnapshot((current) => ({ ...current, couponCode: result.code }));
+      setSnapshot((current) => {
+        const nextCodes = current.couponCodes.includes(result.code)
+          ? current.couponCodes
+          : [...current.couponCodes, result.code];
+        return { ...current, couponCode: nextCodes[0] ?? null, couponCodes: nextCodes };
+      });
       setCouponMessage(`${result.code} applied.`);
       return { ok: true };
     } catch {
@@ -327,15 +429,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCouponMessage(message);
       return { ok: false, message };
     }
-  }, [previewCoupon, subtotal]);
+  }, [previewCoupon, snapshot.couponCodes, subtotal]);
+
+  const removeCoupon = useCallback((code: string) => {
+    const normalized = code.trim().toUpperCase();
+    setSnapshot((current) => {
+      const nextCodes = current.couponCodes.filter((c) => c !== normalized);
+      return { ...current, couponCode: nextCodes[0] ?? null, couponCodes: nextCodes };
+    });
+    setCouponMessage("");
+  }, []);
 
   const clearCoupon = useCallback(() => {
-    setSnapshot((current) => ({ ...current, couponCode: null }));
+    setSnapshot((current) => ({ ...current, couponCode: null, couponCodes: [] }));
     setCouponMessage("");
   }, []);
 
   const clearCart = useCallback(() => {
-    setSnapshot((current) => ({ ...current, lines: [], couponCode: null, orderNote: "" }));
+    setSnapshot((current) => ({ ...current, lines: [], couponCode: null, couponCodes: [], orderNote: "" }));
+    setAppliedCoupons([]);
+    setCouponDiscount(0);
     setCouponMessage("");
   }, []);
 
@@ -350,6 +463,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     subtotal,
     wishlist,
     couponCode: snapshot.couponCode,
+    couponCodes: snapshot.couponCodes,
+    appliedCoupons,
     couponDiscount,
     couponMessage,
     orderNote: snapshot.orderNote,
@@ -370,14 +485,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     clearCart,
     setOrderNote,
     applyCoupon,
+    removeCoupon,
     clearCoupon,
     availableStock,
     refreshStock,
   }), [
-    snapshot, count, subtotal, wishlist, couponDiscount, couponMessage, liveItems,
+    snapshot, count, subtotal, wishlist, appliedCoupons, couponDiscount, couponMessage, liveItems,
     inventoryError, isReady, drawerOpen, add, updateQuantity, removeLine, restoreLine,
     saveForLater, restoreSaved, removeSaved, updatePrice, toggleWish, clearCart,
-    setOrderNote, applyCoupon, clearCoupon, availableStock, refreshStock,
+    setOrderNote, applyCoupon, removeCoupon, clearCoupon, availableStock, refreshStock,
   ]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

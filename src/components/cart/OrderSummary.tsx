@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BadgeCheck, Banknote, RotateCcw, ShieldCheck, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/components/home/cart";
 import { formatPrice, FREE_SHIPPING_OVER } from "@/components/home/data";
-import { couponErrorMessage, evaluateCoupon } from "@/components/cart/coupons";
 import { orderTotal, shippingCharge, type DeliveryMethod } from "@/components/cart/pricing";
 import { getCartProductVariant } from "@/components/cart/cart-model";
 
@@ -20,40 +19,41 @@ export function OrderSummary({ deliveryMethod = "standard", showItems = false, c
   const {
     lines,
     subtotal,
-    couponCode,
+    couponCodes,
+    appliedCoupons,
     couponDiscount,
     couponMessage,
     applyCoupon,
-    clearCoupon,
+    removeCoupon,
     liveItems,
   } = useCart();
-  const [couponInput, setCouponInput] = useState(couponCode ?? "");
+  const [couponInput, setCouponInput] = useState("");
   const [localMessage, setLocalMessage] = useState("");
+  const [localOk, setLocalOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const delivery = shippingCharge(subtotal, deliveryMethod, couponDiscount);
   const total = orderTotal(subtotal, couponDiscount, deliveryMethod);
   const netSubtotal = Math.max(0, subtotal - couponDiscount);
   const freeDeliveryProgress = Math.min(100, (netSubtotal / FREE_SHIPPING_OVER) * 100);
   const amountToFreeDelivery = Math.max(0, FREE_SHIPPING_OVER - netSubtotal);
-  const currentCoupon = couponCode ? evaluateCoupon(couponCode, subtotal) : null;
-
-  useEffect(() => setCouponInput(couponCode ?? ""), [couponCode]);
 
   const handleCoupon = async () => {
-    if (couponCode) {
-      clearCoupon();
-      setLocalMessage("");
-      return;
-    }
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
     setBusy(true);
-    const result = await applyCoupon(couponInput);
-    setLocalMessage(result.ok ? `${couponInput.trim().toUpperCase()} applied.` : result.message);
+    const result = await applyCoupon(code);
+    if (result.ok) {
+      setLocalOk(true);
+      setLocalMessage(`${code} applied.`);
+      setCouponInput("");
+    } else {
+      setLocalOk(false);
+      setLocalMessage(result.message);
+    }
     setBusy(false);
   };
 
-  const couponStatus = currentCoupon && !currentCoupon.ok
-    ? couponErrorMessage(currentCoupon)
-    : localMessage || couponMessage;
+  const couponStatus = localMessage || couponMessage;
 
   return (
     <section className={`border border-border bg-card ${compact ? "p-4" : "p-5 sm:p-6"}`} aria-labelledby="summary-title">
@@ -82,25 +82,67 @@ export function OrderSummary({ deliveryMethod = "standard", showItems = false, c
           id="coupon-code"
           value={couponInput}
           onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void handleCoupon();
+            }
+          }}
           placeholder="Coupon code"
           autoComplete="off"
           className="h-11 min-w-0 bg-background"
           aria-describedby="coupon-feedback"
-          disabled={!!couponCode || busy}
+          disabled={busy}
         />
-        <Button type="button" variant={couponCode ? "outline" : "secondary"} className="h-11 shrink-0" onClick={() => void handleCoupon()} disabled={busy || (!couponCode && !couponInput.trim())}>
-          {couponCode ? <><X /> Remove</> : <><Tag /> Apply</>}
+        <Button type="button" variant="secondary" className="h-11 shrink-0" onClick={() => void handleCoupon()} disabled={busy || !couponInput.trim()}>
+          <Tag /> Apply
         </Button>
       </div>
+
+      {couponCodes.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2" aria-label="Applied coupons">
+          {couponCodes.map((code) => {
+            const breakdown = appliedCoupons.find((b) => b.code === code);
+            return (
+              <span
+                key={code}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium"
+              >
+                <span className="font-mono">{code}</span>
+                {breakdown && breakdown.discountPkr > 0 && (
+                  <span className="text-accent tabular-nums">−{formatPrice(breakdown.discountPkr)}</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeCoupon(code);
+                    setLocalMessage("");
+                  }}
+                  aria-label={`Remove coupon ${code}`}
+                  className="ml-0.5 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
       {couponStatus && (
-        <p id="coupon-feedback" role="status" className={`mt-2 text-sm ${couponCode && currentCoupon?.ok ? "text-accent" : "text-destructive"}`}>
+        <p id="coupon-feedback" role="status" className={`mt-2 text-sm ${localOk ? "text-accent" : "text-destructive"}`}>
           {couponStatus}
         </p>
       )}
 
       <div className="mt-5 space-y-3 border-t border-border pt-4 text-sm">
         <div className="flex justify-between gap-3"><span>Subtotal</span><span className="tabular-nums">{formatPrice(subtotal)}</span></div>
-        {couponCode && couponDiscount > 0 && <div className="flex justify-between gap-3 text-accent"><span>Discount</span><span className="tabular-nums">−{formatPrice(couponDiscount)}</span></div>}
+        {couponDiscount > 0 && (
+          <div className="flex justify-between gap-3 text-accent">
+            <span>Discount ({appliedCoupons.length || couponCodes.length})</span>
+            <span className="tabular-nums">−{formatPrice(couponDiscount)}</span>
+          </div>
+        )}
         <div className="flex justify-between gap-3"><span>{deliveryMethod === "express" ? "Express delivery" : "Standard delivery"}</span><span className="tabular-nums">{delivery === 0 ? "Free" : formatPrice(delivery)}</span></div>
         <div className="flex justify-between gap-3 border-t border-border pt-4 text-base font-semibold"><span>Total</span><span className="tabular-nums">{formatPrice(total)}</span></div>
       </div>

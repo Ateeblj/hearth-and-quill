@@ -1,0 +1,50 @@
+{
+  "name": "Hearth & Quill - Abandoned Cart Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abandoned-cart",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-abandoned-cart",
+      "name": "Abandoned Cart Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "abandoned-cart"
+    },
+    {
+      "parameters": {
+        "fromEmail": "orders@hearthandquill.com",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "=You left {{ $json.body.book }} in your cart",
+        "emailFormat": "text",
+        "text": "=Hi {{ $json.body.name }},\n\nYou left {{ $json.body.itemCount }} item(s) in your Hearth & Quill cart:\n\nBook(s): {{ $json.body.book }}\nSubtotal: Rs. {{ $json.body.subtotal }}\n\nComplete your order here: {{ $json.body.cartUrl }}\n\n— Hearth & Quill"
+      },
+      "id": "send-email-abandoned-cart",
+      "name": "Send Abandoned Cart Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "Abandoned Cart Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send Abandoned Cart Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

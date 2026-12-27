@@ -281,6 +281,10 @@ export async function saveCover(
     }
   }
 
+  if (process.env.VERCEL) {
+    return { ok: false, message: "Cover storage is not set up. Connect a Vercel Blob store to this project and redeploy." };
+  }
+
   fs.mkdirSync(coversDir(), { recursive: true });
   removeLocalCovers(slug); // so an old .png can't shadow the new .jpg
   fs.writeFileSync(path.join(coversDir(), `${slug}.${ext}`), buf);

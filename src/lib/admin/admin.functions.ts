@@ -14,32 +14,28 @@ import {
   UserModel,
 } from "@/lib/models";
 import { requireUser } from "@/lib/auth/actions";
-import { MOCK_ORDERS } from "@/lib/account-data";
+import { sendNewBookWebhook } from "@/lib/webhooks";
+const MOCK_ORDERS: typeof import("@/lib/account-data").MOCK_ORDERS = []; // no demo data
 import { listDemoOrders, updateDemoOrder } from "@/lib/demo-orders";
 import {
   localDeleteCategory,
-  localDeleteCoupon,
   localDeleteMessage,
   localDeleteReview,
   localGetSettings,
   localListCategories,
-  localListCoupons,
   localListMessages,
   localListReviews,
   localSaveCategories,
-  localSaveCoupons,
   localSaveReviews,
   localSaveSettings,
   localToggleCategoryFeatured,
-  localToggleCoupon,
   localUpdateMessageStatus,
   localUpdateReviewStatus,
   localUpsertCategory,
-  localUpsertCoupon,
 } from "@/lib/admin-local-store";
 import { CATEGORIES, invalidateBooksCache } from "@/lib/bookstore-data";
 import { invalidateCatalogCache } from "@/components/books/catalog";
-import { ADMIN_COUPONS, ADMIN_REVIEWS } from "@/lib/support-admin-data";
+const ADMIN_REVIEWS: typeof import("@/lib/support-admin-data").ADMIN_REVIEWS = []; // no demo data
 import { FREE_SHIPPING_OVER, LANGUAGES } from "@/lib/constants";
 import {
   loadBooks,
@@ -378,6 +374,15 @@ export async function adminCreateBook(fd: FormData) {
 
   if (result.ok && "rawBook" in result && result.rawBook) {
     await syncBookToMongo(result.rawBook);
+    await sendNewBookWebhook({
+      title: result.rawBook.title,
+      author: result.rawBook.author,
+      price: result.rawBook.price,
+      category: result.rawBook.category,
+      slug: result.rawBook.slug,
+      isbn: result.rawBook.isbn || undefined,
+      stock: result.rawBook.stock,
+    });
   }
   return publish(result);
 }
@@ -396,6 +401,15 @@ export async function adminUpdateBook(payload: { data?: unknown } | unknown) {
   });
   if (result.ok && "rawBook" in result && result.rawBook) {
     await syncBookToMongo(result.rawBook);
+    await sendNewBookWebhook({
+      title: result.rawBook.title,
+      author: result.rawBook.author,
+      price: result.rawBook.price,
+      category: result.rawBook.category,
+      slug: result.rawBook.slug,
+      isbn: result.rawBook.isbn || undefined,
+      stock: result.rawBook.stock,
+    });
   }
   return publish(result);
 }
@@ -419,6 +433,15 @@ export async function adminUpdateStock(payload: { data?: unknown } | unknown) {
   });
   if (result.ok && "rawBook" in result && result.rawBook) {
     await syncBookToMongo(result.rawBook);
+    await sendNewBookWebhook({
+      title: result.rawBook.title,
+      author: result.rawBook.author,
+      price: result.rawBook.price,
+      category: result.rawBook.category,
+      slug: result.rawBook.slug,
+      isbn: result.rawBook.isbn || undefined,
+      stock: result.rawBook.stock,
+    });
   }
   return publish(result);
 }
@@ -464,6 +487,15 @@ export async function adminUploadCover(fd: FormData) {
   });
   if (result.ok && "rawBook" in result && result.rawBook) {
     await syncBookToMongo(result.rawBook);
+    await sendNewBookWebhook({
+      title: result.rawBook.title,
+      author: result.rawBook.author,
+      price: result.rawBook.price,
+      category: result.rawBook.category,
+      slug: result.rawBook.slug,
+      isbn: result.rawBook.isbn || undefined,
+      stock: result.rawBook.stock,
+    });
   }
   return publish(result);
 }
@@ -485,6 +517,15 @@ export async function adminFindCover(payload: { data?: unknown } | unknown) {
   });
   if (result.ok && "rawBook" in result && result.rawBook) {
     await syncBookToMongo(result.rawBook);
+    await sendNewBookWebhook({
+      title: result.rawBook.title,
+      author: result.rawBook.author,
+      price: result.rawBook.price,
+      category: result.rawBook.category,
+      slug: result.rawBook.slug,
+      isbn: result.rawBook.isbn || undefined,
+      stock: result.rawBook.stock,
+    });
   }
   return publish(result);
 }
@@ -707,7 +748,7 @@ type DemoOrderStatus = "pending" | "confirmed" | "processing" | "shipped" | "del
 export async function adminDashboardStats() {
   await requireAdmin();
   const books = await loadBooks();
-  const bookStats = { books: books.length, lowStock: books.filter((b) => b.stock <= 5).length };
+  const bookStats = { books: books.length, lowStock: books.filter((b) => b.stock < 5).length };
   try {
     await connectMongo();
     const [orderCount, revenueAgg, recentOrders] = await Promise.all([
@@ -895,31 +936,7 @@ export async function adminListCoupons() {
   await requireAdmin();
   try {
     await connectMongo();
-    let docs = await CouponModel.find().sort({ createdAt: -1 }).lean();
-    if (docs.length === 0) {
-      for (const c of ADMIN_COUPONS) {
-        const numVal = Number(c.value.replace(/[^0-9.]/g, "")) || 0;
-        const maxPart = Number(c.uses.split("/")[1]?.replace(/[^0-9]/g, "")) || 500;
-        await CouponModel.findOneAndUpdate(
-          { code: c.code },
-          {
-            code: c.code,
-            discountType: c.type.toLowerCase() === "percent" ? "percent" : "fixed",
-            discountValue: numVal,
-            minimumSpendPkr: c.minSpend,
-            maximumUses: maxPart,
-            active: c.active,
-          },
-          { upsert: true },
-        );
-      }
-      docs = await CouponModel.find().sort({ createdAt: -1 }).lean();
-    }
-    const usageAgg = await OrderModel.aggregate([
-      { $match: { couponCode: { $ne: null }, status: { $ne: "cancelled" } } },
-      { $group: { _id: "$couponCode", used: { $sum: 1 } } },
-    ]);
-    const usedMap = new Map(usageAgg.map((u) => [String(u._id).toUpperCase(), Number(u.used)]));
+    const docs = await CouponModel.find().sort({ createdAt: -1 }).lean();
     return {
       ok: true as const,
       coupons: docs.map((d) => ({
@@ -927,32 +944,36 @@ export async function adminListCoupons() {
         type: d.discountType as "percent" | "fixed",
         value: d.discountValue,
         minSpend: d.minimumSpendPkr,
-        used: usedMap.get(d.code.toUpperCase()) ?? 0,
+        used: Number(d.usedCount ?? 0),
         maxUses: d.maximumUses,
+        expiresAt: d.expiresAt ? String(d.expiresAt) : "2099-12-31T23:59:59.000Z",
         active: Boolean(d.active),
       })),
     };
   } catch (e) {
-    console.warn("[adminListCoupons]", e);
-    let coupons = await localListCoupons();
-    if (coupons.length === 0) {
-      // Seed with the same codes checkout accepts (PKR amounts)
-      coupons = [
-        { code: "READ10", type: "percent" as const, value: 10, minSpend: 2000, used: 0, maxUses: 500, active: true },
-        { code: "BOOK500", type: "fixed" as const, value: 500, minSpend: 3500, used: 0, maxUses: 300, active: true },
-        { code: "WELCOME10", type: "percent" as const, value: 10, minSpend: 1500, used: 0, maxUses: 1000, active: true },
-        { code: "AUTUMN15", type: "percent" as const, value: 15, minSpend: 2500, used: 0, maxUses: 200, active: true },
-        { code: "BOOKCLUB20", type: "percent" as const, value: 20, minSpend: 4000, used: 0, maxUses: 50, active: true },
-      ];
-      await localSaveCoupons(coupons);
-    }
-    return { ok: true as const, coupons };
+    console.error("[adminListCoupons]", e);
+    return failure("Could not load coupons from MongoDB.");
   }
 }
 
-export async function adminCreateCoupon(payload: { code: string; value: number; minSpend: number; type?: "percent" | "fixed" }) {
+export async function adminCreateCoupon(payload: {
+  code: string;
+  value: number;
+  minSpend: number;
+  maxUses?: number;
+  expiresAt?: string;
+  type?: "percent" | "fixed";
+}) {
   await requireAdmin();
   const code = z.string().trim().min(2).max(40).parse(payload.code).toUpperCase();
+  const maxUses = Math.max(1, Math.floor(Number(payload.maxUses) || 100));
+  const rawExpiry = payload.expiresAt?.trim();
+  const expiresAt = rawExpiry
+    ? /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry)
+      ? `${rawExpiry}T23:59:59.999Z`
+      : rawExpiry
+    : "2099-12-31T23:59:59.000Z";
+
   try {
     await connectMongo();
     const exists = await CouponModel.findOne({ code }).lean();
@@ -962,24 +983,15 @@ export async function adminCreateCoupon(payload: { code: string; value: number; 
       discountType: payload.type ?? (payload.value <= 100 ? "percent" : "fixed"),
       discountValue: Math.max(1, payload.value),
       minimumSpendPkr: Math.max(0, payload.minSpend),
-      maximumUses: 200,
+      maximumUses: maxUses,
+      usedCount: 0,
+      expiresAt,
       active: true,
     });
     return adminListCoupons();
   } catch (e) {
-    console.warn("[adminCreateCoupon]", e);
-    const existing = await localListCoupons();
-    if (existing.some((c) => c.code === code)) return failure("Coupon already exists");
-    await localUpsertCoupon({
-      code,
-      type: payload.type ?? (payload.value <= 100 ? "percent" : "fixed"),
-      value: Math.max(1, payload.value),
-      minSpend: Math.max(0, payload.minSpend),
-      used: 0,
-      maxUses: 200,
-      active: true,
-    });
-    return adminListCoupons();
+    console.error("[adminCreateCoupon]", e);
+    return failure("Could not create coupon in MongoDB.");
   }
 }
 
@@ -993,10 +1005,8 @@ export async function adminToggleCoupon(payload: { code: string }) {
     await doc.save();
     return adminListCoupons();
   } catch (e) {
-    console.warn("[adminToggleCoupon]", e);
-    const updated = await localToggleCoupon(payload.code);
-    if (!updated) return failure("Coupon not found");
-    return adminListCoupons();
+    console.error("[adminToggleCoupon]", e);
+    return failure("Could not update coupon in MongoDB.");
   }
 }
 
@@ -1007,9 +1017,8 @@ export async function adminDeleteCoupon(payload: { code: string }) {
     await CouponModel.deleteOne({ code: payload.code.toUpperCase() });
     return adminListCoupons();
   } catch (e) {
-    console.warn("[adminDeleteCoupon]", e);
-    await localDeleteCoupon(payload.code);
-    return adminListCoupons();
+    console.error("[adminDeleteCoupon]", e);
+    return failure("Could not delete coupon from MongoDB.");
   }
 }
 
@@ -1203,4 +1212,20 @@ export async function adminSaveStoreSettings(payload: { announcement?: string; f
     refreshStorefront();
     return adminGetStoreSettings();
   }
+}
+export async function adminSalesSummary() {
+  await requireAdmin();
+  await connectMongo();
+  const since = (days: number) => new Date(Date.now() - days * 86400000);
+  const periods = await Promise.all(
+    ([["Last 7 days", 7], ["Last month", 30], ["Last year", 365]] as const).map(async ([label, days]) => {
+      const [r] = await OrderModel.aggregate([
+        { $match: { status: { $ne: "cancelled" }, createdAt: { $gte: since(days) } } },
+        { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } },
+      ]);
+      return { label, total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
+    }),
+  );
+  const low = (await loadBooks()).filter((b) => b.stock < 5).map((b) => ({ title: b.title, stock: b.stock }));
+  return { periods, low };
 }

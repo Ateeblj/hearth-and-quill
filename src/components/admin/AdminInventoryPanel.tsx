@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TitleSearch } from "@/components/admin/TitleSearch";
 import { useServerFn } from "@/lib/next-compat";
 import { toast } from "sonner";
 import { adminListBooks, adminUpdateStock } from "@/lib/admin/admin.functions";
@@ -11,6 +12,7 @@ export function AdminInventoryPanel() {
   const [rows, setRows] = useState<Row[]>([]);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     void (async () => {
@@ -58,16 +60,17 @@ export function AdminInventoryPanel() {
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading inventory…</p>;
 
-  const low = rows.filter((r) => (drafts[r._id] ?? r.stock) <= 5);
+  const low = rows.filter((r) => (drafts[r._id] ?? r.stock) < 5);
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="font-display text-2xl">Inventory</h1>
         <p className="text-xs text-muted-foreground">
-          Update stock quantities. Low stock (≤ 5): {low.length} title{low.length === 1 ? "" : "s"}.
+          Update stock quantities. Low stock (below 5): {low.length} title{low.length === 1 ? "" : "s"}.
         </p>
       </div>
+      <TitleSearch titles={rows.map((r) => r.title)} onSearch={setQ} />
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-xs text-muted-foreground">
@@ -78,9 +81,9 @@ export function AdminInventoryPanel() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((r) => {
+            {rows.filter((r) => r.title.toLowerCase().startsWith(q.toLowerCase())).map((r) => {
               const qty = drafts[r._id] ?? r.stock;
-              const isLow = qty <= 5;
+              const isLow = qty < 5;
               return (
                 <tr key={r._id} className={isLow ? "bg-primary/5" : undefined}>
                   <td className="px-4 py-2.5">

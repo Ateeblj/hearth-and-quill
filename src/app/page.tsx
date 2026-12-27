@@ -1,5 +1,6 @@
 "use client";
 
+import { RecentReviews } from "@/components/books/Reviewing";
 import { Navbar } from "@/components/home/Navbar";
 import { Hero } from "@/components/home/Hero";
 import {
@@ -9,7 +10,6 @@ import {
   Bestsellers,
   NewArrivals,
   Editorial,
-  Testimonials,
   Newsletter,
   Footer,
 } from "@/components/home/Sections";
@@ -32,7 +32,7 @@ export default function HomePage() {
         <Bestsellers />
         <NewArrivals />
         <Editorial />
-        <Testimonials />
+        <RecentReviews />
         <Newsletter />
       </main>
       <Footer />

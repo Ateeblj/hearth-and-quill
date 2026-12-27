@@ -13,7 +13,7 @@ export type BookDetail = {
   author: { name: string; bio: string }; reviews: Review[]; related: ShopBook[];
 };
 
-export const LOW_STOCK_AT = 5;
+export const LOW_STOCK_AT = 4;
 
 export function stockStatus(stock: number, preOrder: boolean): StockStatus {
   if (preOrder) return "pre-order";

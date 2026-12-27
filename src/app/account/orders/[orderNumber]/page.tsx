@@ -1,5 +1,6 @@
 "use client";
 
+import { cancelMyOrder } from "@/lib/order.functions";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -129,11 +130,32 @@ export default function OrderDetailPage() {
                   <p className="text-xs text-muted-foreground">
                     {item.author} · {item.format} · ×{item.quantity}
                   </p>
+                  {order.status !== "cancelled" && (
+                    <a href={`/shop/${(item as { slug?: string }).slug ?? item.bookId}#write-review`} className="text-xs underline">Write a review</a>
+                  )}
                 </div>
                 <span className="tabular-nums">{formatPrice(item.lineTotal)}</span>
               </li>
             ))}
           </ul>
+          {(order.status === "pending" || order.status === "confirmed") && (
+            <button
+              type="button"
+              className="mt-4 rounded-md border border-destructive px-4 py-2 text-sm text-destructive"
+              onClick={async () => {
+                if (!window.confirm("Cancel this order?")) return;
+                try {
+                  const res = await cancelMyOrder(order.orderNumber);
+                  if (res.ok) window.location.reload();
+                  else window.alert(res.error);
+                } catch {
+                  window.alert("Could not cancel the order. Please try again.");
+                }
+              }}
+            >
+              Cancel order
+            </button>
+          )}
           <div className="mt-4 space-y-1 border-t border-border pt-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Subtotal</span>
